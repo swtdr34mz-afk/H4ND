@@ -150,9 +150,19 @@ void H4ndProcessor::receive(const char *data, size_t n)
     if (!link::parseFrame(data, n, s.p))
         return;
     s.at = juce::Time::getMillisecondCounterHiRes();
+    double prevAt;
     {
         const juce::SpinLock::ScopedLockType sl(inLock);
+        prevAt = inbox.at;
         inbox = s;
+    }
+    /* frames a second: from the gaps between them, softened */
+    const double gap = s.at - prevAt;
+    if (gap >= 500.0)
+        fpsEma = 0.0;
+    else if (gap > 1.0) {
+        fpsEma = fpsEma <= 0.0 ? 1000.0 / gap : fpsEma * 0.9 + 0.1 * (1000.0 / gap);
+        fps = (int)std::lround(fpsEma);
     }
     inSeq++;
     frameCount++;
@@ -283,10 +293,9 @@ void H4ndProcessor::timerCallback()
 {
     const auto now = juce::Time::getMillisecondCounter();
     if (now - lastFpsAt >= 1000) {
-        const int c = frameCount.load();
-        fps = (int)std::lround((c - lastFrameCount) * 1000.0 / juce::jmax(1u, now - lastFpsAt));
-        lastFrameCount = c;
         lastFpsAt = now;
+        if (juce::Time::getMillisecondCounterHiRes() - seen().at > 1000.0)
+            fps = 0;
         /* a port that could not be opened: tried again now and then (the DAW may have let go of it) */
         if (portFailed())
             setPort(port);

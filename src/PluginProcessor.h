@@ -126,7 +126,7 @@ private:
     std::atomic<int> inSeq{0};
     int lastSeq = 0;
     std::atomic<int> frameCount{0};
-    int lastFrameCount = 0;
+    double fpsEma = 0.0;   /* (a link thread) */
     juce::uint32 lastFpsAt = 0;
 
     juce::CriticalSection textLock;

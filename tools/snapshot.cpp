@@ -232,7 +232,8 @@ static int selftest(const char *framesPath)
     return fails ? 1 : 0;
 }
 
-/* the film: 16 s, the panel playing the demo's hands, 30 frames a second, 1280 x 790 */
+/* the film: 16 s, the panel playing the demo's hands, 30 frames a second, the whole window at its own size (the
+ * homepage's film crops and cuts them) */
 static int filmFrames(const char *dirPath, const char *framesPath)
 {
     auto frames = loadFrames(framesPath);
@@ -246,7 +247,7 @@ static int filmFrames(const char *dirPath, const char *framesPath)
     std::unique_ptr<juce::AudioProcessorEditor> ed(proc.createEditor());
     ed->setSize(hui::Panel::W, hui::Panel::H + hui::Bar::H);
     auto &pn = dynamic_cast<H4ndEditor *>(ed.get())->getPanel();
-    const float VW = 1280.0f, VH = 790.0f;
+    const float VW = (float)ed->getWidth(), VH = (float)ed->getHeight();
     juce::AudioBuffer<float> buf(2, 256);
     int n = 0;
     for (size_t i = 0; i < frames.size(); ++i) {

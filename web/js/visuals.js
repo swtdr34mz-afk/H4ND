@@ -59,6 +59,7 @@ export class Visuals {
     this.w = this.h = 0;
     this.dpr = 1;
     this.seed = 1;
+    this.tNow = 0;
   }
 
   sprite(hue) {
@@ -86,13 +87,13 @@ export class Visuals {
   }
 
   // events from the app
-  note(on) { if (on) this.waves.push({ t: performance.now(), x: this.palm?.x ?? 0.5, y: this.palm?.y ?? 0.5, hue: hueFor(this.filterSm) }); }
+  note(on) { if (on) this.waves.push({ t: this.tNow, x: this.palm?.x ?? 0.5, y: this.palm?.y ?? 0.5, hue: hueFor(this.filterSm) }); }
   freeze(on, hands) {
     if (on) {
-      this.freezeAt = performance.now();
+      this.freezeAt = this.tNow;
       this.frozenPose = hands && hands.length ? hands.map((h) => h.pts.map((p) => ({ ...p }))) : this.frozenPose;
     } else {
-      this.unfreezeAt = performance.now();
+      this.unfreezeAt = this.tNow;
       this.freezeAt = -1;
     }
   }
@@ -100,6 +101,7 @@ export class Visuals {
   // s: { hands: [{ pts, f, side, main }], video, frozen, chord, notes: [names], cc: { h, d } (0..127 or -1),
   //      ccNames: { h, d }, rails: [{ x0, x1, name, on }], fps }
   draw(s, now) {
+    this.tNow = now;
     this.resize();
     const { g, tg, w, h } = this;
     const tw = this.trail.width, th = this.trail.height;
@@ -219,6 +221,28 @@ export class Visuals {
         g.fillText(r.name, (x0 + x1) / 2, h - 12 * u);
         g.fillStyle = 'rgba(120,220,255,0.07)';
         g.fillRect(Math.round(x1), 0, Math.max(1, u), h);
+      }
+    }
+
+    // the chord's name, big, when it changes - behind the hand, a backdrop
+    if (s.chord !== this.chordShown) { this.chordShown = s.chord; this.chordAt = now; }
+    if (this.chordShown) {
+      const k = clamp01((now - this.chordAt) / 220);
+      g.globalCompositeOperation = 'source-over';
+      g.globalAlpha = (frozen ? 0.55 : 0.3) * (0.6 + 0.4 * k);
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      const px = Math.round((230 + 50 * (1 - k)) * u);
+      g.font = `700 ${px}px "Space Grotesk", system-ui, sans-serif`;
+      g.shadowColor = frozen ? 'rgba(200,240,255,0.9)' : `hsla(${hue},100%,60%,0.9)`;
+      g.shadowBlur = 30 * u;
+      g.fillStyle = frozen ? '#f2fcff' : `hsl(${hue},100%,88%)`;
+      g.fillText(this.chordShown, w / 2, h * 0.42);
+      g.shadowBlur = 0;
+      if (frozen) {
+        g.font = `700 ${Math.round(22 * u)}px "JetBrains Mono", ui-monospace, monospace`;
+        g.fillStyle = 'rgba(220,245,255,0.95)';
+        g.fillText('F R O Z E N', w / 2, h * 0.42 + 160 * u);
       }
     }
 
@@ -367,27 +391,6 @@ export class Visuals {
       g.fillRect(0, 0, w, h);
     }
 
-    // the chord's name, big, when it changes
-    if (s.chord !== this.chordShown) { this.chordShown = s.chord; this.chordAt = now; }
-    if (this.chordShown) {
-      const k = clamp01((now - this.chordAt) / 220);
-      g.globalCompositeOperation = 'source-over';
-      g.globalAlpha = frozen ? 0.95 : 0.88;
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      const px = Math.round((96 + 30 * (1 - k)) * u);
-      g.font = `700 ${px}px "Space Grotesk", system-ui, sans-serif`;
-      g.shadowColor = frozen ? 'rgba(200,240,255,0.9)' : `hsla(${hue},100%,60%,0.9)`;
-      g.shadowBlur = 30 * u;
-      g.fillStyle = frozen ? '#f2fcff' : `hsl(${hue},100%,88%)`;
-      g.fillText(this.chordShown, w / 2, 205 * u);
-      g.shadowBlur = 0;
-      if (frozen) {
-        g.font = `700 ${Math.round(22 * u)}px "JetBrains Mono", ui-monospace, monospace`;
-        g.fillStyle = 'rgba(220,245,255,0.95)';
-        g.fillText('F R O Z E N', w / 2, 275 * u);
-      }
-    }
     g.restore();
   }
 

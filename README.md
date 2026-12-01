@@ -11,7 +11,7 @@ everything turning to ice when you freeze it. Free, no account, the camera pictu
 **All plugins in one app:** [P0RT4L](https://swtdr34mz-afk.github.io/#p0rt4l) ·
 **Bugs & ideas:** [Discord](https://discord.gg/38wPnGZb7) · **Support:** [Ko-fi](https://ko-fi.com/swtdr34mz)
 
-![H4ND LINK](docs/panel.png)
+![H4ND LINK](docs/panel.jpg)
 
 ## Two parts
 

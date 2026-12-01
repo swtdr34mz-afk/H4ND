@@ -432,8 +432,13 @@ function rails(cm) {
   return out;
 }
 
+const filmMode = new URLSearchParams(location.search).has('film');
 function tick(now) {
   requestAnimationFrame(tick);
+  frame(now);
+}
+
+function frame(now) {
   const cm = coverMap();
   let raw = null;
   if (mode === 'cam') {
@@ -446,7 +451,7 @@ function tick(now) {
     const s = ((now - demoStart) / 1000) % DEMO_LENGTH;
     let ch = CHAPTERS[0][1];
     for (const [t, name] of CHAPTERS) if (s >= t) ch = name;
-    $('demoLine').textContent = 'DEMO · ' + ch.toUpperCase();
+    $('demoLine').textContent = (filmMode ? '' : 'DEMO · ') + ch.toUpperCase();
   }
 
   let events = [];
@@ -493,7 +498,7 @@ function tick(now) {
   }, now);
   readouts(frozen);
 }
-requestAnimationFrame(tick);
+if (!filmMode) requestAnimationFrame(tick);
 
 // the page closes: notes off on the port
 window.addEventListener('pagehide', () => {
@@ -502,6 +507,12 @@ window.addEventListener('pagehide', () => {
 
 // for the tests and the film: ?demo starts the demo at once, ?stage hides the bars
 const q = new URLSearchParams(location.search);
-if (q.has('demo')) startDemo();
+if (q.has('demo') || filmMode) startDemo();
 if (q.has('stage')) document.body.classList.add('stage');
-window.h4nd = { mapper, vis, link, midi, startDemo, stage };
+// ?film: the clock is the caller's - h4nd.film(ms) draws the picture at ms into the demo (for the homepage's film)
+if (filmMode) {
+  demoStart = 0;
+  $('intro').hidden = true;
+  link.stop();
+}
+window.h4nd = { mapper, vis, link, midi, startDemo, stage, film: (ms) => frame(ms) };
