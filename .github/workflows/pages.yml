@@ -1,0 +1,54 @@
+# Publishes the H4ND app (web/) on GitHub Pages: https://swtdr34mz-afk.github.io/H4ND/
+# The hand tracker's files (Google's MediaPipe tasks-vision, Apache 2.0, and its hand model) are put next to the
+# page, so the app loads nothing from other sites (it falls back to the CDN only when they are missing).
+# (Settings -> Pages -> Source: GitHub Actions, once.)
+name: pages
+on:
+  push:
+    branches: [main]
+    paths: ['web/**', 'test/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: tests
+        run: node test/web.test.mjs && node test/make_fixture.mjs --check
+      - name: the page, with the tracker's files
+        run: |
+          mkdir -p _site
+          cp -R web/. _site/
+          mkdir -p _site/vendor/tasks-vision
+          v=$(sed -n "s/^const MP_VERSION = '\(.*\)';/\1/p" web/js/tracker.js)
+          npm pack "@mediapipe/tasks-vision@$v" --silent
+          tar xzf mediapipe-tasks-vision-*.tgz
+          cp package/vision_bundle.mjs _site/vendor/tasks-vision/
+          cp -R package/wasm _site/vendor/tasks-vision/
+          cp package/LICENSE _site/vendor/tasks-vision/ 2>/dev/null || true
+          curl -fsSL --retry 5 --retry-delay 5 -o _site/vendor/hand_landmarker.task \
+            https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+          touch _site/.nojekyll
+          ls -la _site _site/vendor _site/vendor/tasks-vision _site/vendor/tasks-vision/wasm
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
