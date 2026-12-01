@@ -1,0 +1,9 @@
+build/
+build-*/
+*.wav
+.DS_Store
+*.pkg
+node_modules/
+_site/
+frames.jsonl
+shots/
