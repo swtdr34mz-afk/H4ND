@@ -1,5 +1,12 @@
 # H4ND · changes
 
+## Unreleased
+- Finger counting from how the joints bend (3D), so a turned or tilted hand counts right; a short vote over the last frames ignores a finger read wrong now and then (going from a chord back to one note no longer needs the hand to leave the picture).
+- Steadier tracking: a One Euro filter on the points (calm when still, quick when moving), stricter hand detection, and with two hands the playing hand stays the playing hand.
+- A fist must show no fingers: a curled hand that still shows fingers no longer freezes the chord by mistake.
+- Legato: a new note starts before the old one ends, so mono synths (Repro-1, Moogs) glide on instead of cutting out.
+- The root changes a little later at the border between two notes (less flicker between two roots).
+
 ## 0.1.0
 - The H4ND app: your webcam turns your hand into a controller, in the browser (Chrome, Edge), no extra hardware.
 - Height = a CC (cutoff), distance = a CC (volume), side = the chord's root on the scale, fingers = the chord (1 to 5 notes), fist = FREEZE (LATCH, HOLD or OFF), a second hand = two more CCs.
