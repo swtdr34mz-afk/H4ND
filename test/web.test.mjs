@@ -9,7 +9,7 @@ const ok = (c, what) => { n++; if (!c) { fails++; console.log('FAIL ' + what); }
 
 // ---- the mapper
 {
-  const m = new Mapper({ ...DEFAULTS, smooth: 0 });
+  const m = new Mapper({ ...DEFAULTS, smooth: 0, freeze: 2 });
   let t = 0;
   const one = (x, y, dist, fist, fingers, side = 'R') => ({ hands: [{ side, x, y, dist, fist, fingers }] });
   let ev = m.update(one(0.5, 0.5, 0.5, 0, 3), (t += 16));
@@ -18,12 +18,18 @@ const ok = (c, what) => { n++; if (!c) { fails++; console.log('FAIL ' + what); }
   ok(m.chordName === 'Am' || m.chordName.length > 0, 'a chord name');
   for (let i = 0; i < 10; i++) m.update(one(0.5, 0.5, 0.5, 1, 0), (t += 16));
   ok(m.frozen && m.notes.length === 3, 'a fist freezes (LATCH)');
-  for (let i = 0; i < 40; i++) m.update(null, (t += 16));
-  ok(m.frozen && m.notes.length === 3, 'frozen: the chord stays when the hand goes');
+  for (let i = 0; i < 40; i++) m.update(one(0.5, 0.5, 0.5, 0, 5), (t += 16));
+  ok(m.frozen && m.notes.length === 3, 'frozen: the chord stays when the hand opens');
   ev = m.update(one(0.9, 0.9, 0.9, 0, 5), (t += 16));
   ok(ev.length === 0, 'frozen: a moving hand sends nothing');
   for (let i = 0; i < 10; i++) m.update(one(0.9, 0.9, 0.9, 1, 0), (t += 16));
   ok(!m.frozen && m.notes.length === 0, 'a second fist lets go: silence');
+  for (let i = 0; i < 3; i++) m.update(one(0.5, 0.5, 0.5, 0, 3), (t += 16));
+  for (let i = 0; i < 10; i++) m.update(one(0.5, 0.5, 0.5, 1, 0), (t += 16));
+  for (let i = 0; i < 3; i++) m.update(one(0.5, 0.5, 0.5, 0, 3), (t += 16));
+  ok(m.frozen, 'LATCH again');
+  for (let i = 0; i < 25; i++) m.update(null, (t += 16));
+  ok(!m.frozen && m.notes.length === 0, 'LATCH: the hand gone lets go');
   m.update(one(0.05, 0.5, 0.5, 0, 2), (t += 16));
   ok(m.notes.length === 2 && m.notes[1] - m.notes[0] === 7, 'two fingers: a fifth');
   for (let i = 0; i < 25; i++) m.update(null, (t += 16));

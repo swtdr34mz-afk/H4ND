@@ -57,7 +57,7 @@ struct Params {
     int dOn = 1, dCC = 7, dLo = 30, dHi = 127, dInv = 0;
     int nOn = 1, scale = 8, root = 9, octave = 3, range = 2;
     int velMode = 1, vel = 100;
-    int freeze = 2;        /* 0 OFF, 1 HOLD, 2 LATCH */
+    int freeze = 1;        /* 0 OFF, 1 HOLD, 2 LATCH */
     int freezeBtn = 0;
     int h2On = 1, h2yCC = 1, h2xCC = 71;
 };
@@ -261,6 +261,7 @@ public:
         } else {
             fistSince = -1;
             fist = false;
+            latched = false;   /* the hand gone: a LATCHed chord lets go too */
         }
         const bool fr = frozen();
 

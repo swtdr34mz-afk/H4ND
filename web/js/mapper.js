@@ -42,7 +42,7 @@ export const DEFAULTS = {
   dOn: 1, dCC: 7, dLo: 30, dHi: 127, dInv: 0,     // DISTANCE
   nOn: 1, scale: 8, root: 9, octave: 3, range: 2, // CHORD (A minor pentatonic: no chord sounds wrong)
   velMode: 1, vel: 100,
-  freeze: 2,        // OFF / HOLD / LATCH
+  freeze: 1,        // OFF / HOLD / LATCH (HOLD: frozen while the fist is closed)
   freezeBtn: 0,     // FREEZE by hand (a click in the app or the plugin)
   h2On: 1, h2yCC: 1, h2xCC: 71,                   // HAND 2
 };
@@ -181,6 +181,7 @@ export class Mapper {
     } else {
       this.fistSince = -1;
       this.fist = false;
+      this.latched = false;   // the hand gone: a LATCHed chord lets go too
     }
     const frozen = this.frozen;
 
