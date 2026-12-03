@@ -142,6 +142,7 @@ static void rules()
     Mapper m;
     Params p;
     p.smooth = 0;
+    p.freeze = 2;
     m.setParams(p);
     Events ev;
     double t = 0;
@@ -161,10 +162,11 @@ static void rules()
     for (int i = 0; i < 10; ++i)
         m.update(&f, t += 16, ev);
     CHECK(m.frozen() && m.notes.count == 3, "a fist freezes the chord");
-    /* the hand goes: frozen, it keeps sounding */
+    /* the hand opens: frozen, it keeps sounding */
+    f = one(0.5, 0.5, 0.5, 0.0, 5);
     for (int i = 0; i < 40; ++i)
-        m.update(nullptr, t += 16, ev);
-    CHECK(m.frozen() && m.notes.count == 3, "frozen: the chord stays when the hand goes");
+        m.update(&f, t += 16, ev);
+    CHECK(m.frozen() && m.notes.count == 3, "frozen: the chord stays when the hand opens");
     /* back, open (moving): nothing changes; a fist again: let go, silence */
     f = one(0.9, 0.9, 0.9, 0.0, 5);
     m.update(&f, t += 16, ev);
@@ -173,6 +175,12 @@ static void rules()
     for (int i = 0; i < 10; ++i)
         m.update(&f, t += 16, ev);
     CHECK(!m.frozen() && m.notes.count == 0, "a second fist lets go: silence");
+    f = one(0.5, 0.5, 0.5, 1.0, 0);
+    for (int i = 0; i < 10; ++i)
+        m.update(&f, t += 16, ev);
+    for (int i = 0; i < 25; ++i)
+        m.update(nullptr, t += 16, ev);
+    CHECK(!m.frozen() && m.notes.count == 0, "LATCH: the hand gone lets go");
     /* a hand lost (not frozen): notes off after 300 ms */
     f = one(0.3, 0.5, 0.5, 0.0, 2);
     m.update(&f, t += 16, ev);
