@@ -1,7 +1,7 @@
 // H4ND (SWTD AUDIO) - the app: the camera (or the demo hand), the tracker, the mapper for the MIDI port here, the
 // link to the H4ND LINK plugins, the show and the bars around it.
 import { Mapper, DEFAULTS, SCALES, NOTE_NAMES, noteName, HANDS, FREEZE_MODES, VEL_MODES, cleanParams, toBytes } from './mapper.js';
-import { handFeatures, calib, EuroSmoother, FingerVote, X0, XW } from './features.js';
+import { handFeatures, calib, PointSmoother, X0, XW } from './features.js';
 import { demoHands, CHAPTERS, DEMO_LENGTH } from './demo.js';
 import { Visuals } from './visuals.js';
 import { Link } from './link.js';
@@ -40,9 +40,7 @@ const midi = new Midi();
 midi.outId = store.midiOut || '';
 const link = new Link();
 const tracker = new Tracker();
-const smoother = new EuroSmoother();
-const votes = new FingerVote();
-let mainAt = null;   // where the playing hand's wrist was: with two hands, it stays the playing one
+const smoother = new PointSmoother();
 
 let mode = 'off';          // 'off' | 'cam' | 'demo'
 let demoStart = 0;
@@ -459,22 +457,14 @@ function frame(now) {
   let events = [];
   if (raw) {
     smoother.forget(raw.map((h) => h.side));
-    votes.forget(raw.map((h) => h.side));
-    // two hands: the one nearest to where the playing hand was stays first (MediaPipe's order can swap)
-    if (raw.length === 2 && mainAt) {
-      const dd = (h) => Math.hypot(h.pts[0].x - mainAt.x, h.pts[0].y - mainAt.y);
-      if (dd(raw[1]) < dd(raw[0])) raw.reverse();
-    }
     const hands = raw.map((h) => {
-      const pts = mode === 'cam' ? smoother.apply(h.side, h.pts, now) : h.pts;
-      const f = handFeatures(pts, cm.aspect, h.side, h.world || null);
-      if (mode === 'cam') f.fingers = votes.apply(h.side, f.fingers, now);
-      return { pts, side: h.side, f };
+      const pts = mode === 'cam' ? smoother.apply(h.side, h.pts) : h.pts;
+      return { pts, side: h.side, f: handFeatures(pts, cm.aspect, h.side) };
     });
     const frame = { hands: hands.map((h) => h.f) };
     events = mapper.update(frame, now);
     const [a] = mapper.pick(frame);
-    for (const h of hands) { h.main = h.f === a; if (h.main) mainAt = { x: h.pts[0].x, y: h.pts[0].y }; }
+    for (const h of hands) h.main = h.f === a;
     lastHands = hands;
     lastFrameAt = now;
     link.send(hands, now, cm.aspect);

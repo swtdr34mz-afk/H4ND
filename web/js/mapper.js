@@ -172,9 +172,8 @@ export class Mapper {
 
     // ---- the fist (with its own little delay, so a passing fist does not count)
     if (here) {
-      // (a fist shows no fingers: a curled hand that still shows two or more is no fist, whatever the curl says)
-      if (h.fist >= FIST_ON && h.fingers <= 1) { if (this.fistSince < 0) this.fistSince = t; }
-      else if (h.fist < FIST_OFF || h.fingers >= 3) this.fistSince = -1;
+      if (h.fist >= FIST_ON) { if (this.fistSince < 0) this.fistSince = t; }
+      else if (h.fist < FIST_OFF) this.fistSince = -1;
       const now = this.fistSince >= 0 && t - this.fistSince >= FIST_ON_MS;
       if (now && !this.fist && p.freeze === 2) this.latched = !this.latched;
       this.fist = now ? true : this.fistSince < 0 ? false : this.fist;
@@ -224,13 +223,12 @@ export class Mapper {
       if (!here) { this.shown = 0; this.fewerSince = -1; }
       if (this.fist) { this.shown = 0; this.fewerSince = -1; }
     }
-    // what changed: the new notes first, then the offs (notes in both keep sounding). New before old is legato: a mono
-    // synth (Repro-1, a Moog) glides on to the new note instead of falling back to an old one or starting again
+    // what changed: offs first, then the new notes (notes in both keep sounding)
+    for (const n of this.notes) if (!want.includes(n)) ev.push({ type: 'off', note: n });
     if (want.length) {
       const vel = p.velMode === 1 ? Math.max(1, Math.min(127, Math.round(40 + 87 * clamp01(h.dist)))) : p.vel;
       for (const n of want) if (!this.notes.includes(n)) ev.push({ type: 'on', note: n, vel });
     }
-    for (const n of this.notes) if (!want.includes(n)) ev.push({ type: 'off', note: n });
     this.notes = want;
     return ev;
   }
@@ -242,8 +240,8 @@ export class Mapper {
     const len = sc.length;
     const count = len * p.range + 1;   // every degree over RANGE octaves, and the top root
     const pos = clamp01(x) * count;
-    // some hysteresis: the root moves on only when the hand is a third of a step past the border
-    if (this.degree < 0 || pos < this.degree - 0.35 || pos > this.degree + 1.35) this.degree = Math.min(count - 1, Math.floor(pos));
+    // a little hysteresis: the root moves on only when the hand is a quarter step past the border
+    if (this.degree < 0 || pos < this.degree - 0.25 || pos > this.degree + 1.25) this.degree = Math.min(count - 1, Math.floor(pos));
     const base = 12 * (p.octave + 1) + p.root;
     const shape = (len === 12 ? CHORD_12 : len === 5 ? CHORD_5 : CHORD_7)[fingers - 1];
     const notes = [];
