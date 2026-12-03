@@ -249,10 +249,10 @@ public:
 
         /* the fist */
         if (here) {
-            if (h.fist >= FIST_ON && h.fingers <= 1) {   /* a fist shows no fingers */
+            if (h.fist >= FIST_ON) {
                 if (fistSince < 0)
                     fistSince = t;
-            } else if (h.fist < FIST_OFF || h.fingers >= 3)
+            } else if (h.fist < FIST_OFF)
                 fistSince = -1;
             const bool now = fistSince >= 0 && t - fistSince >= FIST_ON_MS;
             if (now && !fist && p.freeze == 2)
@@ -316,16 +316,15 @@ public:
                 fewerSince = -1;
             }
         }
-        /* new notes first, then the offs: legato on a mono synth */
+        for (int i = 0; i < notes.count; ++i)
+            if (!want.has(notes.n[(size_t)i]))
+                ev.add(Event::OFF, notes.n[(size_t)i], 0);
         if (want.count) {
             const int vel = p.velMode == 1 ? std::max(1, std::min(127, (int)std::floor(40 + 87 * clamp01(h.dist) + 0.5))) : p.vel;
             for (int i = 0; i < want.count; ++i)
                 if (!notes.has(want.n[(size_t)i]))
                     ev.add(Event::ON, want.n[(size_t)i], vel);
         }
-        for (int i = 0; i < notes.count; ++i)
-            if (!want.has(notes.n[(size_t)i]))
-                ev.add(Event::OFF, notes.n[(size_t)i], 0);
         notes = want;
     }
 
@@ -338,7 +337,7 @@ public:
         const int len = sc.len;
         const int count = len * p.range + 1;
         const double pos = clamp01(x) * count;
-        if (degree < 0 || pos < degree - 0.35 || pos > degree + 1.35)
+        if (degree < 0 || pos < degree - 0.25 || pos > degree + 1.25)
             degree = std::min(count - 1, (int)std::floor(pos));
         const int base = 12 * (p.octave + 1) + p.root;
         const int(*shape)[5] = len == 12 ? C12 : len == 5 ? C5 : C7;

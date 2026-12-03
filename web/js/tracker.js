@@ -34,9 +34,9 @@ export class Tracker {
       baseOptions: { modelAssetPath: model, delegate },
       runningMode: 'VIDEO',
       numHands: 2,
-      minHandDetectionConfidence: 0.6,
-      minHandPresenceConfidence: 0.6,
-      minTrackingConfidence: 0.6,
+      minHandDetectionConfidence: 0.55,
+      minHandPresenceConfidence: 0.5,
+      minTrackingConfidence: 0.5,
     });
     try {
       this.landmarker = await mp.HandLandmarker.createFromOptions(files, options('GPU'));
@@ -61,8 +61,7 @@ export class Tracker {
       // (MediaPipe names the hands for a mirrored picture: a plain webcam's "Left" is the player's right)
       let side = cat && cat.categoryName === 'Left' ? 'R' : 'L';
       if (swap) side = side === 'R' ? 'L' : 'R';
-      const w = r.worldLandmarks?.[i];
-      out.push({ pts: lm.map((p) => ({ x: 1 - p.x, y: p.y, z: p.z })), world: w ? w.map((p) => ({ x: -p.x, y: p.y, z: p.z })) : null, side, score: cat ? cat.score : 1 });
+      out.push({ pts: lm.map((p) => ({ x: 1 - p.x, y: p.y, z: p.z })), side, score: cat ? cat.score : 1 });
     });
     // two hands named the same: the one further right is the right one
     if (out.length === 2 && out[0].side === out[1].side) {
