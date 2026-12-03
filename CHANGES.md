@@ -1,8 +1,5 @@
 # H4ND · changes
 
-## 0.1.2
-- Back to the tracking of 0.1.0: 0.1.1 recognised hands worse in real use, and FL Studio crashed with it.
-
 ## 0.1.1
 - Finger counting from how the joints bend (3D), so a turned or tilted hand counts right; a short vote over the last frames ignores a finger read wrong now and then (going from a chord back to one note no longer needs the hand to leave the picture).
 - Steadier tracking: a One Euro filter on the points (calm when still, quick when moving), stricter hand detection, and with two hands the playing hand stays the playing hand.
