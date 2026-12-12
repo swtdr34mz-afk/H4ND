@@ -274,6 +274,7 @@ jobs:
         if: env.WEBHOOK != ''
         shell: bash
         run: |
+          grep -q 'no-announce' notes.md && { echo 'no-announce: no post'; exit 0; }
           NEW=$(sed '/^[[:space:]]*$/d' notes.md)
           MSG=$(printf '**H4ND %s is out** - your webcam turns your hand into a controller for every synth: height = filter, distance = volume, fingers = chords, fist = freeze.\n\n%s\n\n**Open H4ND:** https://swtdr34mz-afk.github.io/H4ND/\n**H4ND LINK for your DAW:** https://github.com/%s/releases/tag/v%s' \
                 "$V" "$NEW" "$GITHUB_REPOSITORY" "$V")

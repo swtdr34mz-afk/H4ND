@@ -1,5 +1,9 @@
 # H4ND · changes
 
+## 0.1.4
+<!-- no-announce -->
+- Mac: the installer now puts the VST3 into VST3/SWTDR34MZ, next to the other swtdr34mz plugins, and removes an older copy lying directly in VST3.
+
 ## 0.1.1
 - Finger counting from how the joints bend (3D), so a turned or tilted hand counts right; a short vote over the last frames ignores a finger read wrong now and then (going from a chord back to one note no longer needs the hand to leave the picture).
 - Steadier tracking: a One Euro filter on the points (calm when still, quick when moving), stricter hand detection, and with two hands the playing hand stays the playing hand.
