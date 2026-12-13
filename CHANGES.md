@@ -1,9 +1,11 @@
 # H4ND · changes
 
 ## Unreleased
+
+## 0.2.0
 <!-- no-announce -->
 
-- **New look:** dark glass panels with glowing edges and lit dot-matrix headings, the same style as the other SWTD AUDIO tools. [minor]
+- **New look:** dark glass panels with glowing edges and lit dot-matrix headings, the same style as the other SWTD AUDIO tools.
 
 ## 0.1.5
 - Fixed: old hover-tip texts could stay on screen over the panel after the tip faded out (Windows, e.g. Studio One) until the window was resized. <!-- no-announce -->
