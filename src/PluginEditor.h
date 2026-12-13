@@ -45,7 +45,7 @@ class H4ndEditor : public juce::AudioProcessorEditor
 public:
     explicit H4ndEditor(H4ndProcessor &);
     ~H4ndEditor() override;
-    void paint(juce::Graphics &g) override { g.fillAll(juce::Colour(0xff0a0c10)); }
+    void paint(juce::Graphics &g) override { g.fillAll(juce::Colour(0xff0b0c0e)); }
     void resized() override;
     hui::Panel &getPanel() { return panel; }
     szoom::Driver &getZoom() { return *zoom; }
