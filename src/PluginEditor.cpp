@@ -40,19 +40,19 @@ void Bar::timerCallback()
 
 void Bar::paint(juce::Graphics &g)
 {
-    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff1c2028), 0, 0, juce::Colour(0xff0f1217), 0, (float)H, false));
+    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff15171a), 0, 0, juce::Colour(0xff0b0c0e), 0, (float)H, false));
     g.fillAll();
-    g.setColour(juce::Colour(0xff05060a));
-    g.fillRect(0.0f, (float)H - 2.0f, (float)getWidth(), 2.0f);
+    g.setColour(juce::Colour(0xff00d4ff).withAlpha(0.35f));
+    g.fillRect(0.0f, (float)H - 1.0f, (float)getWidth(), 1.0f);
     auto mouse = getMouseXYRelative().toFloat();
     for (int b = 0; b < NB; ++b) {
         auto r = box(b);
         bool over = isMouseOver() && r.contains(mouse);
         if (b == B_PRESET) {
-            g.setColour(juce::Colour(0xff05090b));
-            g.fillRoundedRectangle(r, 4.0f);
-            g.setColour(juce::Colour(over ? 0xff3a6a74 : 0xff23363c));
-            g.drawRoundedRectangle(r.reduced(0.5f), 4.0f, 1.2f);
+            g.setColour(juce::Colour(0xff16181e));
+            g.fillRoundedRectangle(r, 5.0f);
+            g.setColour(juce::Colour(0xff00d4ff).withAlpha(over ? 0.8f : 0.45f));
+            g.drawRoundedRectangle(r.reduced(0.5f), 5.0f, 1.2f);
             g.setColour(col::CYAN);
             g.setFont(lcdFont(22.0f));
             g.drawFittedText(shown, r.reduced(14, 0).withTrimmedRight(20).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
@@ -61,13 +61,10 @@ void Bar::paint(juce::Graphics &g)
             g.drawText(juce::String::fromUTF8("\xe2\x96\xbe"), r.removeFromRight(28.0f), juce::Justification::centred);
             continue;
         }
-        g.setGradientFill(juce::ColourGradient(juce::Colour(over ? 0xff3a424e : 0xff2a313b), r.getX(), r.getY(), juce::Colour(over ? 0xff262c35 : 0xff1a1f27),
-                                               r.getX(), r.getBottom(), false));
+        g.setColour(juce::Colour(0xff00d4ff).withAlpha(over ? 0.14f : 0.05f));
         g.fillRoundedRectangle(r, 5.0f);
-        g.setColour(juce::Colour(0x30ffffff));
-        g.drawHorizontalLine((int)r.getY() + 1, r.getX() + 4, r.getRight() - 4);
-        g.setColour(juce::Colour(0xff05070a));
-        g.drawRoundedRectangle(r, 5.0f, 1.2f);
+        g.setColour(juce::Colour(0xff00d4ff).withAlpha(over ? 0.9f : 0.5f));
+        g.drawRoundedRectangle(r.reduced(0.5f), 5.0f, 1.2f);
         juce::String t = b == B_PREV ? juce::String::fromUTF8("\xe2\x97\x80") : b == B_NEXT ? juce::String::fromUTF8("\xe2\x96\xb6")
                          : b == B_SAVE ? "SAVE" : b == B_OPEN ? "OPEN H4ND" : b == B_SMALLER ? "A-" : "A+";
         auto tr = r;

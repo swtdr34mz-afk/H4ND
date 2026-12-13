@@ -4,9 +4,9 @@
 @font-face { font-family: 'JetBrains Mono'; src: url('../fonts/JetBrainsMono-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
 
 :root {
-  --bg: #000; --glass: rgba(6, 12, 16, .62); --glass2: rgba(10, 20, 26, .82); --line: rgba(120, 220, 240, .16); --line2: rgba(120, 220, 240, .32);
-  --ink: #e9f7fb; --ink2: #a9c4cc; --ink3: #6c8790;
-  --cyan: #3fd6ee; --cyan-soft: rgba(63, 214, 238, .14); --pink: #ff4fd8; --ice: #dff7ff; --red: #ff5a5a; --green: #66f2a8;
+  --bg: #000; --glass: rgba(6, 12, 16, .62); --glass2: rgba(10, 20, 26, .82); --line: rgba(0, 212, 255, .2); --line2: rgba(0, 212, 255, .45);
+  --ink: #e9eef0; --ink2: #9fc6cf; --ink3: #8a929c;
+  --cyan: #00d4ff; --cyan-soft: rgba(0, 212, 255, .14); --pink: #c04dff; --ice: #dff7ff; --red: #ff5a5a; --green: #66f2a8;
   --font: 'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif; --mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
 }
 * { box-sizing: border-box; }

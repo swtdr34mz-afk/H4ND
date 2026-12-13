@@ -34,8 +34,9 @@ juce::Font lcdFont(float size);
 
 namespace col
 {
-const juce::Colour PRINT(0xffe9e3d2), PRINT_SOFT(0xffa3aab0), CYAN(0xff3fd6ee), CYAN_DIM(0xff0a2026), ICE(0xffdff7ff), PINK(0xffff5bd9),
-    GREEN(0xff6cf0a4), RED(0xffff5a4a), MIDNIGHT(0xff131820), INK(0xff12151a);
+/* the glass look of the SWTD AUDIO tools */
+const juce::Colour PRINT(0xffe9eef0), PRINT_SOFT(0xff8a929c), CYAN(0xff00d4ff), CYAN_DIM(0xff0c2a33), ICE(0xff9ff0ff), PINK(0xffc04dff),
+    GREEN(0xff4dff9a), RED(0xffff5a4a), MIDNIGHT(0xff16181e), INK(0xff0a0b0d);
 } // namespace col
 
 /* ccName(74) = "CUTOFF" (empty for a CC without a common name) */
