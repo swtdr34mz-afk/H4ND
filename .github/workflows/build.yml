@@ -49,6 +49,8 @@ jobs:
       release: ${{ steps.v.outputs.release }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
       - id: v
         shell: bash
         run: |
@@ -67,6 +69,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -85,6 +89,8 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -140,6 +146,8 @@ jobs:
       V: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
 
       - name: dependencies (Linux)
         if: runner.os == 'Linux'
@@ -244,6 +252,8 @@ jobs:
       WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_H4ND }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
       - uses: actions/download-artifact@v4
         with:
           pattern: H4ND-LINK-*
