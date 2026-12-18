@@ -1,6 +1,7 @@
 # H4ND · changes
 
 ## Unreleased
+- Fix: knobs and the mouse wheel send the DAW one clean automation move each (no stuck touch, no jagged curve); trackpad scrolling no longer races; the phone remote keeps the order of quick moves. <!-- no-announce -->
 
 ## 1.0
 - Version 1.0: version numbers are now the same scheme across all plugins. <!-- no-announce -->

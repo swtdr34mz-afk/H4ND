@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (H4ND · SWTD AUDIO) */
 #include "PluginProcessor.h"
+#include "SwtdGesture.h"
 #include "PluginEditor.h"
 
 using namespace h4nd;
@@ -124,9 +125,9 @@ void H4ndProcessor::prepareToPlay(double, int) { offPending = true; }
 void H4ndProcessor::setParam(const juce::String &id, float plain)
 {
     if (auto *p = param(id)) {
-        p->beginChangeGesture();
+        swtd::gestureBegin(p);
         p->setValueNotifyingHost(p->convertTo0to1(plain));
-        p->endChangeGesture();
+        swtd::gestureEnd(p);
     }
 }
 
