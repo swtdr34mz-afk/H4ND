@@ -1,6 +1,7 @@
 # H4ND · changes
 
 ## Unreleased
+- Windows: no longer needs the Visual C++ runtime installed – fixes the plugin not showing up in some DAWs (e.g. Ableton Live on Windows 10). <!-- no-announce -->
 
 ## 0.2.0
 <!-- no-announce -->
