@@ -1001,11 +1001,16 @@ void Panel::channelMenu(juce::Component *target)
     });
 }
 
-void Panel::outputMenu(juce::Component *target)
+void Panel::outputMenu(juce::Component *target, juce::Rectangle<int> at)
 {
     juce::PopupMenu m;
-    m.addSectionHeader("WHERE THE MIDI GOES");
-    m.addItem(1, "Through the DAW (route this track's MIDI to your synth)", true, proc.port.isEmpty());
+    m.addSectionHeader("WHERE YOUR HAND PLAYS");
+    m.addItem(1, "My DAW: a synth on another track", true, proc.port.isEmpty());
+    juce::PopupMenu howTo;
+    howTo.addItem(10, "FL Studio");
+    howTo.addItem(11, "Cubase");
+    howTo.addItem(12, "Ableton Live");
+    m.addSubMenu("How to connect the synth in ...", howTo);
     auto ports = h4nd::DirectOut::available();
     m.addSeparator();
     m.addSectionHeader("STRAIGHT TO A MIDI PORT");
@@ -1013,7 +1018,30 @@ void Panel::outputMenu(juce::Component *target)
         m.addItem(-1, "(no MIDI outputs found)", false);
     for (int p = 0; p < ports.size(); ++p)
         m.addItem(100 + p, ports[p], true, proc.port == ports[p]);
-    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(target), [this, ports](int r) {
+    m.addSeparator();
+    m.addItem(-2, "Only filter, volume and freeze? Put H4ND FX on the track: no routing at all", false);
+    auto opt = juce::PopupMenu::Options().withTargetComponent(target);
+    if (!at.isEmpty())
+        opt = opt.withTargetScreenArea(at);
+    m.showMenuAsync(opt, [this, ports](int r) {
+        if (r >= 10 && r <= 12) {
+            static const char *dn[] = {"FL STUDIO", "CUBASE", "ABLETON LIVE"};
+            static const char *st[] = {
+                "1. H4ND LINK's window: the gear at the top left, then the MIDI settings: OUTPUT PORT 5.\n"
+                "2. Your synth's window: the same place, INPUT PORT 5.\n"
+                "3. Open your hand: the synth plays.\n\n"
+                "FL Studio may pass on the notes only. For filter, volume and freeze put H4ND FX on the synth's mixer track.",
+                "1. Load your synth as an instrument track.\n"
+                "2. Its MIDI input (left, in the Inspector): H4ND LINK - MIDI out.\n"
+                "3. Switch on the track's Monitor button (the small loudspeaker).",
+                "1. Put your synth on a MIDI track of its own.\n"
+                "2. MIDI From: the track with H4ND LINK, and below it H4ND LINK.\n"
+                "3. Monitor: In."};
+            how = std::make_unique<juce::AlertWindow>(dn[r - 10], st[r - 10], juce::MessageBoxIconType::NoIcon);
+            how->addButton("OK", 0, juce::KeyPress(juce::KeyPress::returnKey), juce::KeyPress(juce::KeyPress::escapeKey));
+            how->enterModalState(true, nullptr, false);
+            return;
+        }
         if (r == 1)
             proc.setPort({});
         else if (r >= 100 && r - 100 < ports.size()) {

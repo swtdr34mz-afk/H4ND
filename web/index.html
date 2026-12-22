@@ -20,19 +20,25 @@
 <header id="top" class="ui">
   <div class="brand"><b>H4ND</b><span>SWTD AUDIO</span></div>
   <button class="chip" id="srcChip" title="Camera or demo"><i class="lamp" id="srcLamp"></i><span id="srcText">OFF</span></button>
-  <select id="camSel" class="sel" title="Which camera" hidden></select>
-  <button class="chip" id="camView" title="How the camera is shown (C)">CAM: GHOST</button>
+  <span class="chip still" id="rate" title="Pictures a second from your camera · time to find your hand in one" hidden></span>
   <div class="spacer"></div>
-  <button class="chip" id="linkChip" title="H4ND LINK plugins in your DAW"><i class="lamp" id="linkLamp"></i><span id="linkText">LINK: NONE</span></button>
-  <label class="chip midi" title="A MIDI port of this computer: a synth, an interface, a virtual port">
-    <i class="lamp" id="midiLamp"></i><span>MIDI</span>
-    <select id="midiSel" class="sel bare"><option value="">— off —</option></select>
-    <select id="chSel" class="sel bare" title="MIDI channel"></select>
-  </label>
-  <button class="chip" id="mapBtn" title="What your hand plays on the MIDI port">MAP</button>
-  <button class="chip" id="calBtn" title="Teach H4ND how far and how near your hand goes">CALIBRATE</button>
+  <button class="chip" id="toChip" title="Where your hand plays"><i class="lamp" id="toLamp"></i><span id="toText">WHERE TO?</span></button>
+  <button class="chip" id="setupBtn" title="Camera, your space, where to: three steps">SET UP</button>
   <button class="chip" id="stageBtn" title="Only the show, full screen (F)">STAGE</button>
+  <button class="chip" id="moreBtn" title="Every other setting">ADVANCED</button>
   <button class="chip round" id="helpBtn" title="How it works">?</button>
+  <div id="more" hidden>
+    <select id="camSel" class="sel" title="Which camera" hidden></select>
+    <button class="chip" id="camView" title="How the camera is shown (C)">CAM: GHOST</button>
+    <button class="chip" id="handsBtn" title="A second hand plays two more controls. One hand tracks faster.">ONE HAND</button>
+    <label class="chip midi" title="A MIDI port of this computer: a synth, an interface, a virtual port">
+      <i class="lamp" id="midiLamp"></i><span>MIDI</span>
+      <select id="midiSel" class="sel bare"><option value="">— off —</option></select>
+      <select id="chSel" class="sel bare" title="MIDI channel"></select>
+    </label>
+    <button class="chip" id="mapBtn" title="What your hand plays on the MIDI port">MAP</button>
+    <label class="chip check"><input type="checkbox" id="swapLR"> SWAP LEFT / RIGHT</label>
+  </div>
 </header>
 
 <!-- ============ readouts ============ -->
@@ -40,7 +46,7 @@
   <div class="card" id="cH"><small>HEIGHT</small><b id="cHname">CUTOFF · CC 74</b><div class="bar"><i id="cHbar"></i></div><em id="cHval">–</em></div>
   <div class="card" id="cD"><small>DISTANCE</small><b id="cDname">VOLUME · CC 7</b><div class="bar"><i id="cDbar"></i></div><em id="cDval">–</em></div>
   <div class="card wide" id="cC"><small>FINGERS · CHORD</small><b id="cCname">–</b><em id="cCnotes">open your hand</em></div>
-  <button class="card freeze" id="cF" title="FREEZE by hand (space)"><small>FIST · FREEZE</small><b id="cFtext">LATCH</b><em id="cFstate">make a fist</em></button>
+  <button class="card freeze" id="cF" title="FREEZE by hand (space)"><small>FIST · FREEZE</small><b id="cFtext">HOLD</b><em id="cFstate">make a fist</em></button>
   <div class="card" id="c2"><small>HAND 2</small><b id="c2name">MOD · RESONANCE</b><div class="bar"><i id="c2bar"></i></div><em id="c2val">–</em></div>
 </footer>
 <div id="demoLine" class="ui" hidden></div>
@@ -63,9 +69,9 @@
       <button class="btn primary" id="startCam">START CAMERA</button>
       <button class="btn" id="startDemo">TRY THE DEMO</button>
     </div>
-    <p class="fine">Like a theremin, for every synth: hardware over MIDI right here, your DAW with the free
-      <a href="https://github.com/swtdr34mz-afk/H4ND/releases/latest" target="_blank" rel="noopener">H4ND LINK</a> plugin.
-      Works in Chrome and Edge. The camera picture stays on your computer: nothing is uploaded, no account.</p>
+    <p class="fine">Like a theremin, for every sound: put the free
+      <a href="https://github.com/swtdr34mz-afk/H4ND/releases/latest" target="_blank" rel="noopener">H4ND FX</a> plugin on any
+      track in your DAW, or play a hardware synth over MIDI right here. Works in Chrome and Edge. The camera picture stays on your computer: nothing is uploaded, no account.</p>
     <p class="err" id="introErr" hidden></p>
   </div>
 </section>
@@ -78,30 +84,35 @@
   <div class="drawer-foot"><button class="btn small" id="mapReset">DEFAULTS</button><button class="btn small" id="panic">ALL NOTES OFF</button></div>
 </aside>
 
-<!-- ============ link list ============ -->
-<aside id="links" class="ui drawer small" hidden>
-  <div class="drawer-head"><b>H4ND LINK</b><span>the plugins in your DAW that get your hands</span>
-    <button class="x" data-close="links" title="Close">×</button></div>
-  <div id="linkList"></div>
-  <p class="note">Put <b>H4ND LINK</b> on a MIDI or instrument track and route its MIDI out to your synth (or pick a
-    MIDI port on its panel). Each instance gets the hands and plays them with its own settings: one for the bass, one
-    for the pads. It finds this page by itself while both are open.
-    <a href="https://github.com/swtdr34mz-afk/H4ND/releases/latest" target="_blank" rel="noopener">Download H4ND LINK</a></p>
-  <p class="note dim">Chrome may ask once whether this page may connect to apps on this device: allow it, that is the plugin.</p>
-</aside>
-
-<!-- ============ calibrate ============ -->
-<div id="cal" class="modal ui" hidden>
-  <div class="modal-in">
-    <h2>CALIBRATE</h2>
-    <p>Hold your open hand <b>far</b> from the camera (where you will play from), then click FAR. Then hold it
-      <b>near</b> and click NEAR. Distance (volume) then goes from nothing to full in your own space.</p>
-    <div class="row"><span id="calNow">palm: –</span></div>
-    <div class="row"><button class="btn" id="calFar">FAR</button><button class="btn" id="calNear">NEAR</button>
-      <span class="spacer"></span><label class="check"><input type="checkbox" id="swapLR"> swap left / right</label></div>
-    <div class="row end"><button class="btn small" id="calReset">RESET</button><button class="btn primary" data-close="cal">DONE</button></div>
+<!-- ============ set up: three steps ============ -->
+<section id="setup" class="ui" hidden>
+  <div class="su-in">
+    <button class="x" data-close="setup" title="Close">×</button>
+    <ol class="su-steps"><li data-s="1">CAMERA</li><li data-s="2">YOUR SPACE</li><li data-s="3">WHERE TO</li></ol>
+    <div id="suSpace">
+      <h2 id="suTitle">FAR</h2>
+      <p id="suText"></p>
+      <div class="su-hold"><i id="suBar"></i></div>
+      <p class="note dim" id="suNow">&nbsp;</p>
+      <div class="row end"><button class="btn small" id="suSkip">SKIP</button></div>
+    </div>
+    <div id="suTo" hidden>
+      <h2>WHERE DOES YOUR HAND PLAY?</h2>
+      <div class="su-cards">
+        <button class="su-card" data-to="fx"><b>A TRACK IN MY DAW</b><span>Your hand moves filter, volume and freeze on any track. The easiest one.</span><em>H4ND FX</em></button>
+        <button class="su-card" data-to="link"><b>NOTES FOR A SYNTH</b><span>Your fingers play chords on a plugin synth in the DAW.</span><em>H4ND LINK</em></button>
+        <button class="su-card" data-to="midi"><b>A HARDWARE SYNTH</b><span>Straight to a MIDI port of this computer. No DAW needed.</span><em>MIDI</em></button>
+      </div>
+      <div id="suHow" hidden>
+        <ol id="suList"></ol>
+        <div class="row" id="suMidi" hidden><select id="suPort" class="sel"></select></div>
+        <div class="row"><i class="lamp" id="suLamp"></i><span id="suState"></span><span class="spacer"></span>
+          <button class="btn small" id="suConnect" hidden>CONNECT</button><button class="btn primary" data-close="setup">DONE</button></div>
+        <div id="linkList"></div>
+      </div>
+    </div>
   </div>
-</div>
+</section>
 
 <!-- ============ help ============ -->
 <div id="help" class="modal ui" hidden>
@@ -114,20 +125,21 @@
         <p><b>Height</b>: a CC, the filter to start with (cutoff, CC 74). <b>Distance</b>: a CC, the volume (CC 7):
           nearer is louder. <b>Side</b>: the chord's root, on the scale (the rails at the bottom). <b>Fingers</b>: the
           chord, one finger one note, two a fifth, three a triad, four a seventh, five a ninth. <b>Fist</b>: FREEZE,
-          everything stays as it is (LATCH: a fist on, a fist off; HOLD: while the fist is closed). A <b>second hand</b>
-          plays two more CCs with its height and side.</p>
+          everything stays as it is while the fist is closed (or LATCH: a fist on, a fist off). A thumb alone counts as
+          a fist. A <b>second hand</b> plays two more CCs: ADVANCED, TWO HANDS.</p>
         <h3>Hardware</h3>
-        <p>Pick the MIDI port and channel at the top. MAP sets what plays: the CCs, their ranges, the scale and the key,
+        <p>SET UP, WHERE TO, a hardware synth: pick its MIDI port. ADVANCED, MAP sets what plays: the CCs, their ranges, the scale and the key,
           the range in octaves, FREEZE.</p>
       </div>
       <div>
         <h3>Your DAW</h3>
-        <p>Install the free <b>H4ND LINK</b> plugin (VST3, AU, LV2), put it on a track and route its MIDI to your
-          synth. While H4ND is open in the browser, the plugin finds it by itself (the LINK lamp lights). Every plugin
-          has its own settings, so several can play different synths from the same hand.</p>
+        <p><b>H4ND FX</b> is an effect: put it on any track, done. Your hand moves its filter, volume, reverb and
+          FREEZE, no routing. <b>H4ND LINK</b> plays notes and CCs: it goes on an instrument track and its MIDI to your
+          synth. Both find this page by themselves; Chrome asks once whether it may connect to apps on this device: allow it.
+          The hand goes on playing while your DAW covers this window (do not minimise it).</p>
         <h3>Good tracking</h3>
         <p>Light on your hand, not behind it. Hand and forearm in the picture, palm to the camera. Arm's length works
-          best. CALIBRATE once for your room.</p>
+          best. SET UP once for your room. The number at the top should say 30 or more: a dark room makes many cameras slow.</p>
         <h3>Keys</h3>
         <p><kbd>F</kbd> stage &amp; full screen · <kbd>C</kbd> camera view · <kbd>Space</kbd> freeze ·
           <kbd>D</kbd> demo · <kbd>M</kbd> map · <kbd>Esc</kbd> close</p>

@@ -65,10 +65,11 @@ public:
     struct Monitor;
 
     void ccMenu(const juce::String &id, juce::Component *target, const juce::String &title);
-    void outputMenu(juce::Component *target);
+    void outputMenu(juce::Component *target, juce::Rectangle<int> at = {});
     void channelMenu(juce::Component *target);
 
 private:
+    std::unique_ptr<juce::AlertWindow> how;
     H4ndProcessor &proc;
     juce::SharedResourcePointer<dfui::Workers> workers;
     juce::SharedResourcePointer<Shared> shared;

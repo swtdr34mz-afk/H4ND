@@ -188,16 +188,18 @@ static void rules()
     for (int i = 0; i < 25; ++i)
         m.update(nullptr, t += 16, ev);
     CHECK(m.notes.count == 0, "a lost hand stops its notes");
-    /* fewer fingers count only after 220 ms (a hand closing passes through them) */
+    /* fewer fingers count at once (the app has settled the count already) */
     f = one(0.5, 0.5, 0.5, 0.0, 4);
     m.update(&f, t += 16, ev);
     f = one(0.5, 0.5, 0.5, 0.0, 1);
-    for (int i = 0; i < 10; ++i)
-        m.update(&f, t += 16, ev);
-    CHECK(m.notes.count == 4, "fewer fingers wait (%d)", m.notes.count);
-    for (int i = 0; i < 10; ++i)
-        m.update(&f, t += 16, ev);
-    CHECK(m.notes.count == 1, "and then count (%d)", m.notes.count);
+    m.update(&f, t += 16, ev);
+    CHECK(m.notes.count == 1, "fewer fingers count at once (%d)", m.notes.count);
+    /* a fist on its way (the count already 0): the note is not cut before it freezes */
+    f = one(0.5, 0.5, 0.5, 0.9, 0);
+    m.update(&f, t += 16, ev);
+    CHECK(m.notes.count == 1, "a fist on its way cuts nothing (%d)", m.notes.count);
+    f = one(0.5, 0.5, 0.5, 0.0, 1);
+    m.update(&f, t += 16, ev);
     Events off;
     m.allOff(off);
     CHECK(off.n == 1 && off.e[0].type == Event::OFF && m.notes.count == 0, "all off");

@@ -36,7 +36,7 @@ export const VEL_MODES = ['FIXED', 'DISTANCE'];
 // the controls and their defaults (the plugin's parameters have the same ids and ranges)
 export const DEFAULTS = {
   hand: 0,          // ANY / LEFT / RIGHT: which hand plays (the other is HAND 2)
-  smooth: 60,       // ms, how softly the CCs follow
+  smooth: 20,       // ms, how softly the CCs follow
   channel: 1,       // 1..16
   hOn: 1, hCC: 74, hLo: 10, hHi: 120, hInv: 0,    // HEIGHT
   dOn: 1, dCC: 7, dLo: 30, dHi: 127, dInv: 0,     // DISTANCE
@@ -74,8 +74,8 @@ const CHORD_12 = [[0], [0, 7], [0, 4, 7], [0, 4, 7, 11], [0, 4, 7, 11, 14]];
 
 // timings (ms)
 export const LOST_MS = 300;        // a hand not seen this long is gone
-export const FIST_ON_MS = 100;     // a fist held this long counts
-export const FEWER_MS = 220;       // fewer fingers must be shown this long (closing to a fist passes through them)
+export const FIST_ON_MS = 50;      // a fist held this long counts
+export const FEWER_MS = 0;         // (the app settles the finger count itself: features.js, HandTracks)
 export const FIST_ON = 0.7, FIST_OFF = 0.45;
 const MIN_GAP_MS = 4;              // a CC at most every 4 ms
 
@@ -172,9 +172,8 @@ export class Mapper {
 
     // ---- the fist (with its own little delay, so a passing fist does not count)
     if (here) {
-      // (a fist shows no fingers: a curled hand that still shows two or more is no fist, whatever the curl says)
-      if (h.fist >= FIST_ON && h.fingers <= 1) { if (this.fistSince < 0) this.fistSince = t; }
-      else if (h.fist < FIST_OFF || h.fingers >= 3) this.fistSince = -1;
+      if (h.fist >= FIST_ON) { if (this.fistSince < 0) this.fistSince = t; }
+      else if (h.fist < FIST_OFF) this.fistSince = -1;
       const now = this.fistSince >= 0 && t - this.fistSince >= FIST_ON_MS;
       if (now && !this.fist && p.freeze === 2) this.latched = !this.latched;
       this.fist = now ? true : this.fistSince < 0 ? false : this.fist;
@@ -212,7 +211,8 @@ export class Mapper {
     // ---- the notes
     if (frozen) return ev;              // a frozen chord keeps sounding, whatever the hand does
     let want = [];
-    if (p.nOn && here && !this.fist) {
+    if (p.nOn && here && !this.fist && this.fistSince >= 0) want = this.notes;   // (a fist on its way: nothing is cut)
+    else if (p.nOn && here && !this.fist) {
       // fingers: more at once, fewer only once they stayed (a hand closing to a fist passes 4, 3, 2, 1)
       const raw = Math.max(0, Math.min(5, Math.round(h.fingers)));
       if (raw >= this.shown) { this.shown = raw; this.fewerSince = -1; }

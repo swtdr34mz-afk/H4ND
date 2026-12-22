@@ -51,7 +51,7 @@ inline std::string noteName(int n) { return std::string(noteNameOf(n)) + std::to
 /* the controls (the plugin's parameters, the app's MAP), with the app's defaults */
 struct Params {
     int hand = 0;          /* 0 ANY, 1 LEFT, 2 RIGHT */
-    int smooth = 60;       /* ms */
+    int smooth = 20;       /* ms */
     int channel = 1;
     int hOn = 1, hCC = 74, hLo = 10, hHi = 120, hInv = 0;
     int dOn = 1, dCC = 7, dLo = 30, dHi = 127, dInv = 0;
@@ -88,7 +88,7 @@ struct Events {
     }
 };
 
-constexpr double LOST_MS = 300.0, FIST_ON_MS = 100.0, FEWER_MS = 220.0, FIST_ON = 0.7, FIST_OFF = 0.45, MIN_GAP_MS = 4.0;
+constexpr double LOST_MS = 300.0, FIST_ON_MS = 50.0, FEWER_MS = 0.0, FIST_ON = 0.7, FIST_OFF = 0.45, MIN_GAP_MS = 4.0;
 
 inline double clamp01(double v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
@@ -249,10 +249,10 @@ public:
 
         /* the fist */
         if (here) {
-            if (h.fist >= FIST_ON && h.fingers <= 1) {   /* a fist shows no fingers */
+            if (h.fist >= FIST_ON) {
                 if (fistSince < 0)
                     fistSince = t;
-            } else if (h.fist < FIST_OFF || h.fingers >= 3)
+            } else if (h.fist < FIST_OFF)
                 fistSince = -1;
             const bool now = fistSince >= 0 && t - fistSince >= FIST_ON_MS;
             if (now && !fist && p.freeze == 2)
@@ -296,7 +296,9 @@ public:
         if (fr)
             return;
         Notes want;
-        if (p.nOn && here && !fist) {
+        if (p.nOn && here && !fist && fistSince >= 0)
+            want = notes;   /* (a fist on its way: nothing is cut) */
+        else if (p.nOn && here && !fist) {
             const int raw = std::max(0, std::min(5, h.fingers));
             if (raw >= shown) {
                 shown = raw;

@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs';
 // The app's tests (node, no browser): the mapper's rules, the chord names, what the hand shows (the demo's hand at
 // known moments), the scale's rails.   node test/web.test.mjs
 import { Mapper, DEFAULTS, chordName, toBytes, cleanParams, SCALES, FIST_ON as FIST_ON_CHECK } from '../web/js/mapper.js';
-import { handFeatures, FingerVote } from '../web/js/features.js';
+import { handFeatures, HandTracks, SETTLE_MS, sizeOf } from '../web/js/features.js';
 import { demoHands, handPoints } from '../web/js/demo.js';
 
 let fails = 0, n = 0;
@@ -84,37 +85,92 @@ ok(chordName([57, 64]) === 'A5', 'A5');
     }
 }
 
-// ---- tracking 2: the joints' bends (3D), the finger vote, the fist that needs a closed hand, legato
+// ---- real hands: the points MediaPipe found in photos (a pointing finger, half and quite curled; a V sign and a thumb
+// up, 43 pictures of a film). Two pictures between two signs have no right answer (null).
+const REAL = JSON.parse(readFileSync(new URL('./real-hands.json', import.meta.url)));
+const P3 = (a) => Array.from({ length: 21 }, (_, i) => ({ x: a[i * 3], y: a[i * 3 + 1], z: a[i * 3 + 2] }));
+const asRaw = (h, side = h.side === 'Left' ? 'R' : 'L') => ({ pts: P3(h.lm).map((p) => ({ ...p, x: 1 - p.x })), world: P3(h.world).map((p) => ({ ...p, x: -p.x })), side, score: h.score });
 {
-  const W = (pts) => pts.map((p) => ({ x: p.x * 16 / 9, y: p.y, z: 0 }));
-  for (const [ms, want] of [[1000, 3], [8400, 1], [11000, 5], [12000, 0]]) {
-    const h = demoHands(ms, 16 / 9)[0];
-    ok(handFeatures(h.pts, 16 / 9, h.side, W(h.pts)).fingers === want, `3D: demo ${ms} ms, ${want} fingers`);
+  let right = 0, all = 0, fists = 0, wantFists = 0, wrongFists = 0;
+  for (const h of REAL) {
+    const r = asRaw(h), f = handFeatures(r.pts, h.aspect, r.side, r.world);
+    if (h.fingers !== null) { all++; if (f.fingers === h.fingers) right++; else console.log('  ', h.name, 'shows', h.fingers, 'read', f.fingers); }
+    if (h.fist === 1) { wantFists++; if (f.fist >= FIST_ON_CHECK) fists++; }
+    if (h.fist === 0 && f.fist >= FIST_ON_CHECK) wrongFists++;
   }
-  for (const roll of [-0.5, 0.5]) {
-    const pts = handPoints({ x: 0.5, y: 0.7, size: 0.18, roll, ext: [1, 1, 1, 0, 0], spread: 0.6 }, 16 / 9);
-    ok(handFeatures(pts, 16 / 9, 'R', W(pts)).fingers === 3, `3D: thumb + two, roll ${roll}`);
+  ok(right === all && all > 35, `real hands: fingers right in ${right} of ${all}`);
+  ok(fists === wantFists && wrongFists === 0, `real hands: ${fists} of ${wantFists} fists, ${wrongFists} wrong ones`);
+  // the same hand at the same distance, a V sign or a closed one: the volume must not jump
+  const z = REAL.filter((h) => h.name[0] === 'g').map((h) => Math.log(sizeOf(P3(h.lm).map((p) => ({ x: p.x * h.aspect, y: p.y })))));
+  const mid = z.reduce((a, b) => a + b) / z.length, sd = Math.sqrt(z.reduce((a, b) => a + (b - mid) ** 2, 0) / z.length);
+  ok(sd < 0.045, `real hands: opening and closing moves the distance by ${(sd * 100).toFixed(1)} %`);
+}
+
+// ---- the hands from picture to picture
+{
+  const V = asRaw(REAL.find((h) => h.name === 'g05')), one = asRaw(REAL.find((h) => h.name === 'nocurl')), fist = asRaw(REAL.find((h) => h.name === 'g18'));
+  const A = 4 / 3;
+  // the same place for all of them, so only the shape changes
+  const at = (h, x, y, side = 'R') => {
+    const c = [0, 5, 9, 13, 17].reduce((a, i) => ({ x: a.x + h.pts[i].x / 5, y: a.y + h.pts[i].y / 5 }), { x: 0, y: 0 });
+    return { ...h, side, pts: h.pts.map((p) => ({ x: p.x - c.x + x, y: p.y - c.y + y, z: p.z })) };
+  };
+  for (const fps of [60, 30]) {
+    const T = new HandTracks(), dt = 1000 / fps;
+    let t = 0, o;
+    const go = (h, ms) => { const from = t; let hit = -1; const n0 = o?.f.fingers; for (; t < from + ms;) { t += dt; [o] = T.update([h], A, t); if (hit < 0 && o && o.f.fingers !== n0) hit = t - from; } return hit; };
+    go(at(V, 0.5, 0.5), 500);
+    ok(o.f.fingers === 2, `${fps} fps: two fingers`);
+    const down = go(at(one, 0.5, 0.5), 400);
+    ok(o.f.fingers === 1 && down <= SETTLE_MS + 2 * dt + 1, `${fps} fps: two to one finger in ${Math.round(down)} ms (0.1.3: 333 to 367)`);
+    const up = go(at(V, 0.5, 0.5), 400);
+    ok(o.f.fingers === 2 && up <= SETTLE_MS + 2 * dt + 1, `${fps} fps: one to two in ${Math.round(up)} ms`);
+    // one wrong picture in the middle: nothing happens
+    t += dt; [o] = T.update([at(fist, 0.5, 0.5)], A, t);
+    ok(o.f.fingers === 2, `${fps} fps: one wrong picture changes nothing`);
+    go(at(V, 0.5, 0.5), 200);
+    // a closing hand: the fist is there before the count falls to nothing, so FREEZE catches the chord
+    const m = new Mapper({ ...DEFAULTS, freeze: 1 });
+    let cut = 0;
+    for (let i = 0; i < 400 / dt; i++) {
+      t += dt; [o] = T.update([at(i < 100 / dt ? V : fist, 0.5, 0.5)], A, t);
+      const ev = m.update({ hands: [o.f] }, t);
+      if (i >= 100 / dt) cut += ev.filter((e) => e.type === 'off').length;
+    }
+    ok(m.frozen && m.notes.length === 2 && cut === 0, `${fps} fps: a fist freezes the two notes, none cut`);
+    // the tracker names the hand wrongly for a third of a second: the same hand goes on, no jump, no new hand
+    const id = o.id, y0 = o.f.y;
+    for (let i = 0; i < 300 / dt; i++) { t += dt; [o] = T.update([at(fist, 0.5, 0.5, 'L')], A, t); }
+    ok(o.id === id && o.side === 'R' && Math.abs(o.f.y - y0) < 0.02, `${fps} fps: a wrong left / right is outvoted`);
+    // lost for 200 ms and back: the same hand
+    t += 200; [o] = T.update([at(fist, 0.52, 0.5)], A, t);
+    ok(o && o.id === id, `${fps} fps: lost for a moment, the same hand`);
+    // how far the height trails a moving hand (with the CC's own smoothing)
+    const T2 = new HandTracks(), m2 = new Mapper(DEFAULTS);
+    let y = 0.8, lag = 0;
+    for (t = 0; y > 0.35;) { t += dt; y -= 0.5 * dt / 1000; [o] = T2.update([at(V, 0.5, y)], A, t); if (o) { m2.update({ hands: [o.f] }, t); lag = ((0.88 - y) / 0.62 - m2.cc.h.s) * 0.62 / 0.5 * 1000; } }
+    ok(lag < 45, `${fps} fps: the filter trails a moving hand by ${Math.round(lag)} ms`);
+    // a still hand with the tracker's jitter (+-0.2 % of the picture): the CC rests
+    const T3 = new HandTracks(), m3 = new Mapper(DEFAULTS);
+    let seed = 7, moves = 0;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296 - 0.5) * 0.004;
+    for (t = 0; t < 3000;) { t += dt; [o] = T3.update([at(V, 0.5 + rnd(), 0.5 + rnd())], A, t); if (o) { const n = m3.update({ hands: [o.f] }, t).filter((e) => e.type === 'cc' && e.cc === 74).length; if (t > 500) moves += n; } }
+    ok(moves < 40, `${fps} fps: a still hand, ${moves} small CC steps in 2.5 s`);
   }
-  // five fingers, then one finger read with a two now and then (the bug: the chord stayed until the hand left)
-  const v = new FingerVote();
-  let t = 0, got = 0;
-  for (let i = 0; i < 30; i++) got = v.apply('R', 5, (t += 16));
-  ok(got === 5, 'vote: five');
-  got = v.apply('R', 2, (t += 16));
-  ok(got === 5, 'vote: one wrong frame changes nothing');
-  let at = -1;
-  for (let i = 0; i < 30; i++) { got = v.apply('R', i % 4 === 3 ? 2 : 1, (t += 16)); if (got === 1 && at < 0) at = i * 16; }
-  ok(got === 1 && at >= 0 && at <= 200, `vote: one finger wins, flicker or not (after ${at} ms)`);
+  // two hands: they keep who is who when the tracker's order changes
+  const T = new HandTracks();
+  let t = 0, o;
+  for (let i = 0; i < 30; i++) { t += 16; const a = at(V, 0.3, 0.5, 'L'), b = at(one, 0.75, 0.5, 'R'); o = T.update(i % 2 ? [a, b] : [b, a], A, t); }
+  ok(o.length === 2 && o[0].id < o[1].id && new Set(o.map((h) => h.id)).size === 2 && o.every((h) => (h.f.x < 0.5) === (h.side === 'L')), 'two hands: who is who');
+  // LATCH and legato, as before
   const m = new Mapper({ ...DEFAULTS, smooth: 0, freeze: 2 });
-  const one = (fist, fingers, x = 0.5) => ({ hands: [{ side: 'R', x, y: 0.5, dist: 0.5, fist, fingers }] });
+  const f = (fi, fingers, x = 0.5) => ({ hands: [{ side: 'R', x, y: 0.5, dist: 0.5, fist: fi, fingers }] });
   t = 0;
-  for (let i = 0; i < 20; i++) m.update(one(0.9, 3), (t += 16));
-  ok(!m.frozen, 'a curled hand still showing three fingers does not freeze');
-  for (let i = 0; i < 20; i++) m.update(one(0.9, 0), (t += 16));
+  for (let i = 0; i < 20; i++) m.update(f(0.9, 0), (t += 16));
   ok(m.frozen, 'a real fist does');
   const m2 = new Mapper({ ...DEFAULTS, smooth: 0 });
-  m2.update(one(0, 1, 0.1), (t += 16));
-  const ev = m2.update(one(0, 1, 0.9), (t += 16)).filter((e) => e.type !== 'cc');
+  m2.update(f(0, 1, 0.1), (t += 16));
+  const ev = m2.update(f(0, 1, 0.9), (t += 16)).filter((e) => e.type !== 'cc');
   ok(ev.length === 2 && ev[0].type === 'on' && ev[1].type === 'off', 'a new note comes before the old one ends (legato)');
 }
 

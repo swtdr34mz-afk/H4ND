@@ -93,13 +93,13 @@ const K = [
   [10.6, { x: 0.55, y: 0.552, size: 0.195, roll: 0.0, ext: F(4), spread: 0.7 }],
   [10.75, { x: 0.55, y: 0.545, size: 0.203, roll: 0.0, ext: F(5), spread: 1.0 }],
   [11.3, { x: 0.55, y: 0.545, size: 0.203, roll: 0.0, ext: F(5), spread: 1.0 }],
-  // 11.5-14 s: a fist freezes it - the hand moves on, even goes, the chord stays
+  // 11.5-14 s: a fist freezes it - the hand moves on, the chord stays while it is closed
   [11.55, { x: 0.55, y: 0.552, size: 0.195, roll: 0.05, ext: FIST, spread: 0.3 }],
   [12.0, { x: 0.56, y: 0.56, size: 0.195, roll: 0.05, ext: FIST, spread: 0.3 }],
-  [12.5, { x: 0.3, y: 0.425, size: 0.156, roll: -0.1, ext: F(5), spread: 1.0 }],
-  [13.3, { x: 0.78, y: 0.725, size: 0.234, roll: 0.15, ext: F(5), spread: 1.0 }],
-  [14.0, { x: 0.5, y: 0.665, size: 0.179, roll: 0.0, ext: F(4), spread: 0.8 }],
-  // 14-16 s: a fist lets go, the hand opens where it began
+  [12.5, { x: 0.3, y: 0.425, size: 0.156, roll: -0.1, ext: FIST, spread: 0.3 }],
+  [13.3, { x: 0.78, y: 0.725, size: 0.234, roll: 0.15, ext: FIST, spread: 0.3 }],
+  [14.0, { x: 0.5, y: 0.665, size: 0.179, roll: 0.0, ext: FIST, spread: 0.3 }],
+  // 14-16 s: back, and the hand opens where it began: free again
   [14.4, { x: 0.46, y: 0.725, size: 0.172, roll: 0.0, ext: FIST, spread: 0.3 }],
   [15.1, { x: 0.47, y: 0.815, size: 0.156, roll: -0.06, ext: FIST, spread: 0.3 }],
   [15.5, { x: 0.49, y: 0.837, size: 0.156, roll: -0.08, ext: [0, 0.3, 0.3, 0.3, 0], spread: 0.4 }],

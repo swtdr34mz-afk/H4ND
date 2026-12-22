@@ -1,7 +1,7 @@
 // H4ND (SWTD AUDIO) - the app: the camera (or the demo hand), the tracker, the mapper for the MIDI port here, the
 // link to the H4ND LINK plugins, the show and the bars around it.
 import { Mapper, DEFAULTS, SCALES, NOTE_NAMES, noteName, HANDS, FREEZE_MODES, VEL_MODES, cleanParams, toBytes } from './mapper.js';
-import { handFeatures, calib, EuroSmoother, FingerVote, X0, XW } from './features.js';
+import { HandTracks, calib, X0, XW } from './features.js';
 import { demoHands, CHAPTERS, DEMO_LENGTH } from './demo.js';
 import { Visuals } from './visuals.js';
 import { Link } from './link.js';
@@ -9,6 +9,7 @@ import { Midi } from './midi.js';
 import { Tracker } from './tracker.js';
 
 const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search);
 const CC_NAMES = {
   0: 'BANK', 1: 'MOD', 2: 'BREATH', 4: 'FOOT', 5: 'GLIDE', 7: 'VOLUME', 8: 'BALANCE', 10: 'PAN', 11: 'EXPRESSION',
   64: 'SUSTAIN', 65: 'PORTAMENTO', 71: 'RESONANCE', 72: 'RELEASE', 73: 'ATTACK', 74: 'CUTOFF', 75: 'DECAY',
@@ -17,18 +18,28 @@ const CC_NAMES = {
 export const ccName = (n) => CC_NAMES[n] || 'CC';
 
 // ---------------------------------------------------------------- settings (kept in this browser)
-const KEY = 'h4nd.v1';
+const KEY = 'h4nd.v2';
 const store = (() => {
-  try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { return {}; }
+  try {
+    const v2 = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (v2) return v2;
+    // from version 1: everything but the smoothing (much quicker now) and the calibration (measured in another way)
+    const v1 = JSON.parse(localStorage.getItem('h4nd.v1') || 'null') || {};
+    if (v1.params) delete v1.params.smooth;
+    delete v1.calib;
+    return v1;
+  } catch { return {}; }
 })();
 const save = () => {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ params: mapper.p, midiOut: midi.outId, camMode: vis.camMode, calib, swap, camId }));
+    localStorage.setItem(KEY, JSON.stringify({ params: mapper.p, midiOut: midi.outId, camMode: vis.camMode, calib, swap, camId, two, ready }));
   } catch {}
 };
 if (store.calib && store.calib.near > store.calib.far) Object.assign(calib, store.calib);
 let swap = !!store.swap;
 let camId = store.camId || '';
+let two = !!store.two;       // two hands (one is quicker to track)
+let ready = !!store.ready;   // SET UP was done once
 
 // ---------------------------------------------------------------- the parts
 const canvas = $('stage');
@@ -40,13 +51,13 @@ const midi = new Midi();
 midi.outId = store.midiOut || '';
 const link = new Link();
 const tracker = new Tracker();
-const smoother = new EuroSmoother();
-const votes = new FingerVote();
-let mainAt = null;   // where the playing hand's wrist was: with two hands, it stays the playing one
+const demoTracks = new HandTracks();
+tracker.hands = two ? 2 : 1;
+tracker.swap = swap;
 
 let mode = 'off';          // 'off' | 'cam' | 'demo'
 let demoStart = 0;
-let lastVideoTime = -1;
+let camAspect = 16 / 9;
 let lastHands = [];
 let lastFrameAt = 0;
 let wasFrozen = false;
@@ -56,28 +67,49 @@ let stream = null;
 $('startCam').onclick = () => startCamera();
 $('startDemo').onclick = () => startDemo();
 
+// the camera at its quickest: a picture more a second is worth more to the hand than a sharper one (the tracker looks at
+// 224 x 224 points of the hand, whatever the camera has)
+async function openCamera(deviceId) {
+  const v = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 }, ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: 'user' }) };
+  let st;
+  try {
+    st = await navigator.mediaDevices.getUserMedia({ video: v, audio: false });
+  } catch (e) {
+    if (!deviceId || e.name === 'NotAllowedError') throw e;
+    st = await navigator.mediaDevices.getUserMedia({ video: { ...v, deviceId: undefined }, audio: false });   // (the camera of last time is gone)
+  }
+  const tr = st.getVideoTracks()[0];
+  const most = tr.getCapabilities?.().frameRate?.max || 0;
+  if (most >= 50 && (tr.getSettings().frameRate || 0) < 50)
+    for (const h of [720, 540, 480, 360])
+      try { await tr.applyConstraints({ frameRate: { min: 50, ideal: 60 }, height: { ideal: h } }); break; } catch {}
+  return st;
+}
+
 async function startCamera(deviceId) {
   $('introErr').hidden = true;
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('This browser gives no camera to web pages. Try Chrome or Edge.');
     stopStream();
     setSource('LOADING…', 'cy');
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { deviceId: deviceId ? { exact: deviceId } : undefined, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 }, facingMode: 'user' },
-      audio: false,
-    });
+    stream = await openCamera(deviceId || camId);
+    const tr = stream.getVideoTracks()[0];
     video.srcObject = stream;
     await video.play();
-    camId = stream.getVideoTracks()[0]?.getSettings().deviceId || deviceId || '';
+    camId = tr.getSettings().deviceId || deviceId || '';
+    tr.onended = () => { if (mode === 'cam') { setSource('CAMERA GONE', 'err'); toast('The camera was unplugged or taken by another program', 6000); } };
     await listCameras();
-    if (!tracker.landmarker) await tracker.load((t) => toast(t, 4000));
+    await tracker.start(tr, video, (t) => toast(t, 4000), { cpu: q.has('cpu') });
     mode = 'cam';
-    lastVideoTime = -1;
+    camSince = performance.now();
     begin();
-    toast(tracker.delegate === 'GPU' ? 'Show your hand' : 'Show your hand (tracking on the processor: it may be slower)', 2600);
+    if (!ready || q.has('setup')) setup(2);
+    else toast('Show your hand', 2200);
+    if (!tracker.thread) toast('This browser tracks only while its window is visible. Chrome and Edge go on behind your DAW.', 7000);
   } catch (e) {
     const msg = e && e.name === 'NotAllowedError' ? 'The camera was not allowed. Allow it in the address bar (the camera icon) and try again.'
       : e && e.name === 'NotFoundError' ? 'No camera found. TRY THE DEMO works without one.'
+      : e && e.name === 'NotReadableError' ? 'Another program is using the camera (OBS, Teams, Zoom). Close it there and try again.'
       : (e && e.message) || String(e);
     stopStream();
     if (mode !== 'demo') setSource('OFF', '');
@@ -89,6 +121,8 @@ async function startCamera(deviceId) {
 function startDemo() {
   stopStream();
   mode = 'demo';
+  demoTracks.reset();
+  $('rate').hidden = true;
   demoStart = performance.now();
   begin();
 }
@@ -99,13 +133,15 @@ function begin() {
   setSource(mode === 'cam' ? 'CAMERA' : 'DEMO', mode === 'cam' ? 'ok' : 'cy');
   $('demoLine').hidden = mode !== 'demo';
   $('camSel').hidden = mode !== 'cam';
-  link.start();
+  // (Chrome asks before the page may reach the plugins: the question comes with the CONNECT button, not out of the blue)
+  link.permission().then((p) => { if (p === 'granted' || ready) link.start(); linkChanged(); });
   midi.open().then(fillMidi);
   mapper.reset();
   save();
 }
 
 function stopStream() {
+  tracker.stop();
   if (stream) for (const t of stream.getTracks()) t.stop();
   stream = null;
   video.srcObject = null;
@@ -149,7 +185,12 @@ function fillMidi() {
   for (const o of midi.outputs) sel.add(new Option(o.name, o.id));
   sel.value = midi.outputs.some((o) => o.id === keep) ? keep : '';
   $('midiLamp').className = 'lamp ' + (midi.out ? 'ok' : '');
+  const su = $('suPort');
+  su.innerHTML = sel.innerHTML;
+  su.value = sel.value;
+  linkChanged();
 }
+$('suPort').onchange = (e) => { $('midiSel').value = e.target.value; $('midiSel').onchange(e); };
 $('midiSel').onchange = (e) => {
   for (const ev of mapper.allOff()) midi.send(toBytes(ev, mapper.p.channel));
   midi.panic(mapper.p.channel);
@@ -159,24 +200,26 @@ $('midiSel').onchange = (e) => {
 };
 
 // ---------------------------------------------------------------- the link to the plugins
-link.onChange = () => {
-  const n = link.linked.length;
-  $('linkText').textContent = n ? `LINK: ${n} PLUGIN${n > 1 ? 'S' : ''}` : 'LINK: NONE';
-  $('linkLamp').className = 'lamp ' + (n ? 'ok' : '');
+link.onChange = linkChanged;
+function linkChanged() {
+  const all = link.linked, n = all.length, port = midi.out;
+  const to = [n ? `${n} PLUGIN${n > 1 ? 'S' : ''}` : '', port ? port.name.toUpperCase().slice(0, 18) : ''].filter(Boolean);
+  $('toText').textContent = to.length ? 'TO: ' + to.join(' + ') : 'WHERE TO?';
+  $('toLamp').className = 'lamp ' + (to.length ? 'ok' : '');
   const list = $('linkList');
-  list.innerHTML = n ? '' : '<p class="note dim">No H4ND LINK found yet. Open a project with H4ND LINK in your DAW: it shows up here by itself.</p>';
-  for (const s of link.linked) {
+  list.innerHTML = '';
+  for (const s of all) {
     const d = document.createElement('div');
     d.className = 'lnk';
     const info = s.info || {};
-    d.innerHTML = `<i class="lamp ok"></i><span></span><small></small>`;
-    d.querySelector('span').textContent = `LINK ${s.port - 47860}` + (info.track ? ` · ${info.track}` : '');
+    d.innerHTML = '<i class="lamp ok"></i><span></span><small></small>';
+    d.querySelector('span').textContent = (info.product || 'H4ND LINK') + (info.track ? ` · ${info.track}` : '');
     d.querySelector('small').textContent = info.summary || '';
     list.appendChild(d);
   }
-};
-link.onChange();
-$('linkChip').onclick = () => toggleDrawer('links');
+  setupState();
+}
+$('toChip').onclick = () => setup(3);
 
 // ---------------------------------------------------------------- MAP (the settings for the MIDI port here)
 function setParam(k, v) {
@@ -297,16 +340,15 @@ $('panic').onclick = () => {
 };
 
 function toggleDrawer(id) {
-  for (const d of ['map', 'links']) if (d !== id) $(d).hidden = true;
-  $(id).hidden = !$(id).hidden;
+  const el = $(id);
+  if (el) el.hidden = !el.hidden;
   $('mapBtn').classList.toggle('on', !$('map').hidden);
-  $('linkChip').classList.toggle('on', !$('links').hidden);
 }
 document.querySelectorAll('[data-close]').forEach((b) => {
   b.onclick = () => {
     $(b.dataset.close).hidden = true;
     $('mapBtn').classList.toggle('on', !$('map').hidden);
-    $('linkChip').classList.toggle('on', !$('links').hidden);
+    if (b.dataset.close === 'setup') setupClosed();
   };
 });
 
@@ -344,24 +386,90 @@ function readouts(frozen) {
 $('cF').onclick = () => setParam('freezeBtn', mapper.p.freezeBtn ? 0 : 1);
 
 // ---------------------------------------------------------------- calibrate, camera view, stage, help
-$('calBtn').onclick = () => { $('cal').hidden = false; $('swapLR').checked = swap; };
-$('calFar').onclick = () => {
-  const m = lastHands.find((h) => h.main);
-  if (!m) return toast('No hand in the picture', 1500);
-  calib.far = m.f.size;
-  if (calib.near < calib.far + 0.03) calib.near = calib.far + 0.12;
+$('swapLR').checked = swap;
+$('swapLR').onchange = (e) => { swap = e.target.checked; tracker.set({ swap }); save(); };
+$('moreBtn').onclick = () => { $('more').hidden = !$('more').hidden; $('moreBtn').classList.toggle('on', !$('more').hidden); };
+const showHands = () => { $('handsBtn').textContent = two ? 'TWO HANDS' : 'ONE HAND'; $('c2').hidden = !two; document.body.classList.toggle('two', two); };
+showHands();
+$('handsBtn').onclick = () => { two = !two; tracker.set({ hands: two ? 2 : 1 }); showHands(); save(); };
+
+// ---------------------------------------------------------------- SET UP: 1 the camera, 2 your space, 3 where to
+const HOLD_MS = 1100;             // a hand kept still this long is taken
+let su = null;                    // { step, part: 'far' | 'near', since, sizes, far }
+let toWhat = '';
+$('setupBtn').onclick = () => (mode === 'cam' ? setup(2) : startCamera(camId));
+function setup(step) {
+  $('setup').hidden = false;
+  $('map').hidden = true;
+  document.querySelectorAll('.su-steps li').forEach((li) => { li.className = +li.dataset.s < step ? 'done' : +li.dataset.s === step ? 'now' : ''; });
+  $('suSpace').hidden = step !== 2;
+  $('suTo').hidden = step !== 3;
+  su = { step };
+  if (step === 2) spacePart('far');
+  if (step === 3) {
+    if (toWhat) pickTo(toWhat); else $('suHow').hidden = true;
+    linkChanged();
+  }
+}
+function spacePart(part) {
+  Object.assign(su, { part, since: 0, sizes: [] });
+  $('suTitle').textContent = part === 'far' ? 'HOLD YOUR HAND FAR AWAY' : 'NOW HOLD IT NEAR';
+  $('suText').textContent = part === 'far' ? 'Open hand to the camera, as far away as you want to play. That is quiet. Keep it still.'
+    : 'The same hand, as near as you want to play. That is loud. Keep it still.';
+  $('suBar').style.width = '0';
+}
+// every picture while step 2 is open: a hand kept still for a second is taken, nothing to click
+function spaceHand(f, now) {
+  if (!f) { su.since = 0; su.sizes = []; $('suBar').style.width = '0'; $('suNow').textContent = 'I cannot see a hand yet'; return; }
+  const open = f.fingers >= 4;
+  su.sizes.push([now, f.size]);
+  while (su.sizes.length && now - su.sizes[0][0] > HOLD_MS) su.sizes.shift();
+  const z = su.sizes.map((q) => q[1]), lo = Math.min(...z), hi = Math.max(...z);
+  const nearer = su.part === 'far' || f.size > su.far * 1.35;
+  const calm = open && nearer && hi / lo < 1.09;
+  if (!calm) su.since = 0; else if (!su.since) su.since = now;
+  const k = calm ? Math.min(1, (now - su.since) / HOLD_MS) : 0;
+  $('suBar').style.width = k * 100 + '%';
+  $('suNow').textContent = !open ? 'Open your hand' : !nearer ? 'Nearer' : calm ? 'Good, keep it there' : 'Keep it still';
+  if (k < 1) return;
+  const mid = z.sort((a, b) => a - b)[z.length >> 1];
+  if (su.part === 'far') { su.far = mid; spacePart('near'); return; }
+  // (a little inside what was shown, so both ends are easy to reach)
+  tracker.set({ calib: { far: su.far * 1.05, near: mid * 0.95 } });
+  Object.assign(calib, { far: su.far * 1.05, near: mid * 0.95 });
   save();
-  toast('FAR set', 1200);
+  setup(3);
+}
+$('suSkip').onclick = () => setup(3);
+function setupClosed() { su = null; ready = true; save(); }
+
+const HOW = {
+  fx: ['In your DAW, add the effect <b>H4ND FX</b> to a track (FL Studio: a mixer slot, Cubase: an insert).', 'Press CONNECT here. Chrome asks once: allow it.', 'Move your hand. That is all.'],
+  link: ['In your DAW, add the instrument <b>H4ND LINK</b>.', 'On its panel, <b>PLAYS TO</b>: your DAW or a MIDI port. The panel says what to click in FL Studio, Cubase and Live.', 'Press CONNECT here. Chrome asks once: allow it.'],
+  midi: ['Connect the synth by USB or through a MIDI interface.', 'Pick its port here. The channel is under ADVANCED.'],
 };
-$('calNear').onclick = () => {
-  const m = lastHands.find((h) => h.main);
-  if (!m) return toast('No hand in the picture', 1500);
-  calib.near = Math.max(m.f.size, calib.far + 0.03);
-  save();
-  toast('NEAR set', 1200);
-};
-$('calReset').onclick = () => { calib.far = 0.1; calib.near = 0.32; save(); };
-$('swapLR').onchange = (e) => { swap = e.target.checked; save(); };
+document.querySelectorAll('.su-card').forEach((c) => { c.onclick = () => pickTo(c.dataset.to); });
+function pickTo(to) {
+  toWhat = to;
+  document.querySelectorAll('.su-card').forEach((c) => c.classList.toggle('on', c.dataset.to === to));
+  $('suHow').hidden = false;
+  $('suList').innerHTML = HOW[to].map((l) => `<li>${l}</li>`).join('');
+  $('suMidi').hidden = to !== 'midi';
+  setupState();
+}
+$('suConnect').onclick = () => { link.start(); link.scan(); setTimeout(setupState, 600); };
+async function setupState() {
+  if (!su || su.step !== 3 || !toWhat) return;
+  const midiTo = toWhat === 'midi', n = link.linked.length;
+  const perm = midiTo ? 'granted' : await link.permission();
+  const ok = midiTo ? !!midi.out : n > 0;
+  $('suLamp').className = 'lamp ' + (ok ? 'ok' : perm === 'denied' ? 'err' : '');
+  $('suConnect').hidden = midiTo || ok || perm === 'denied';
+  $('suState').textContent = midiTo ? (midi.out ? 'Playing ' + midi.out.name : midi.supported ? (midi.outputs.length ? 'Pick a port' : 'No MIDI port found: connect the synth') : 'This browser has no MIDI: use Chrome or Edge')
+    : ok ? 'Connected: your hand is in the DAW'
+    : perm === 'denied' ? 'Blocked. Click the icon left of the address, allow "Apps on device" (local network), reload.'
+    : link.timer ? 'Looking for the plugin: is it loaded in your DAW?' : 'Not connected yet';
+}
 
 const CAM_VIEWS = ['OFF', 'GHOST', 'CLEAR'];
 const showCamView = () => { $('camView').textContent = 'CAM: ' + CAM_VIEWS[vis.camMode]; };
@@ -387,10 +495,11 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'c') $('camView').click();
   else if (k === ' ') { e.preventDefault(); $('cF').click(); }
   else if (k === 'd') startDemo();
-  else if (k === 'm') toggleDrawer('map');
+  else if (k === 'm') { $('more').hidden = false; toggleDrawer('map'); }
   else if (k === 'escape') {
     if (document.body.classList.contains('stage')) stage(false);
-    for (const id of ['map', 'links', 'cal', 'help']) $(id).hidden = true;
+    for (const id of ['map', 'help']) $(id).hidden = true;
+    if (!$('setup').hidden) { $('setup').hidden = true; setupClosed(); }
     toggleDrawer('__none');
   }
 });
@@ -440,60 +549,74 @@ function tick(now) {
   frame(now);
 }
 
+// ---- the hands of one picture: they play at once, whether the page is drawn or not (behind the DAW it is not)
+let camSince = 0, rateAt = 0, slowSince = 0, slowSaid = false, drawnAt = 0, struck = false;
+function play(hands, aspect, now) {
+  const frame = { hands: hands.map((h) => h.f) };
+  const events = mapper.update(frame, now);
+  const [a] = mapper.pick(frame);
+  for (const h of hands) h.main = h.f === a;
+  lastHands = hands;
+  lastFrameAt = now;
+  link.send(hands, now, aspect);
+  sendAll(events);
+}
+function sendAll(events) {
+  for (const ev of events) midi.send(toBytes(ev, mapper.p.channel));
+  if (events.some((e) => e.type === 'on')) struck = true;
+}
+tracker.onHands = (m) => {
+  if (mode !== 'cam') return;
+  const now = performance.now();
+  camAspect = m.aspect;
+  play(m.hands, m.aspect, now);
+  if (su && su.step === 2) spaceHand(m.hands[0]?.f, now);
+  if (now - rateAt > 500) {
+    rateAt = now;
+    $('rate').hidden = false;
+    $('rate').textContent = `${Math.round(m.fps)} FPS · ${Math.max(1, Math.round(m.ms))} MS`;
+    const slow = m.fps < 24 && now - camSince > 4000;
+    $('rate').classList.toggle('slow', slow);
+    slowSince = slow ? slowSince || now : 0;
+    if (slow && !slowSaid && now - slowSince > 2500) {
+      slowSaid = true;
+      toast(m.ms > 30 ? 'Tracking is slow on this computer: close other tabs' + (two ? ', or use ONE HAND (ADVANCED)' : '')
+        : 'Your camera sends only ' + Math.round(m.fps) + ' pictures a second: more light on your hand makes it quicker', 7000);
+    }
+  }
+};
+let triedAt = -1e9;
+tracker.onError = (t) => {
+  console.warn('H4ND: the tracker stopped,', t);
+  tracker.drop();
+  if (mode === 'cam' && performance.now() - triedAt > 30000) {   // (the graphics driver was reset, say: start it anew, once)
+    triedAt = performance.now();
+    startCamera(camId);
+    return;
+  }
+  setSource('TRACKER STOPPED', 'err');
+  toast('The hand tracker stopped (' + t + '). Reload the page.', 9000);
+};
+// (no picture for a while - the camera stopped: the clock goes on, a lost hand lets go of its notes)
+setInterval(() => { if (mode === 'cam' && performance.now() - lastFrameAt > 100) sendAll(mapper.update(null, performance.now())); }, 100);
+
+// ---- the show
 function frame(now) {
   const cm = coverMap();
-  let raw = null;
-  if (mode === 'cam') {
-    if (video.currentTime !== lastVideoTime) {
-      lastVideoTime = video.currentTime;
-      raw = tracker.detect(video, now, swap);
-    }
-  } else if (mode === 'demo') {
-    raw = demoHands(now - demoStart, cm.aspect);
+  drawnAt = now;
+  if (mode === 'demo') {
+    const raw = demoHands(now - demoStart, cm.aspect).map((h) => ({ ...h, world: null, score: 1 }));
     const s = ((now - demoStart) / 1000) % DEMO_LENGTH;
     let ch = CHAPTERS[0][1];
     for (const [t, name] of CHAPTERS) if (s >= t) ch = name;
     $('demoLine').textContent = (filmMode ? '' : 'DEMO · ') + ch.toUpperCase();
-  }
-
-  let events = [];
-  if (raw) {
-    smoother.forget(raw.map((h) => h.side));
-    votes.forget(raw.map((h) => h.side));
-    // two hands: the one nearest to where the playing hand was stays first (MediaPipe's order can swap)
-    if (raw.length === 2 && mainAt) {
-      const dd = (h) => Math.hypot(h.pts[0].x - mainAt.x, h.pts[0].y - mainAt.y);
-      if (dd(raw[1]) < dd(raw[0])) raw.reverse();
-    }
-    const hands = raw.map((h) => {
-      const pts = mode === 'cam' ? smoother.apply(h.side, h.pts, now) : h.pts;
-      const f = handFeatures(pts, cm.aspect, h.side, h.world || null);
-      if (mode === 'cam') f.fingers = votes.apply(h.side, f.fingers, now);
-      return { pts, side: h.side, f };
-    });
-    const frame = { hands: hands.map((h) => h.f) };
-    events = mapper.update(frame, now);
-    const [a] = mapper.pick(frame);
-    for (const h of hands) { h.main = h.f === a; if (h.main) mainAt = { x: h.pts[0].x, y: h.pts[0].y }; }
-    lastHands = hands;
-    lastFrameAt = now;
-    link.send(hands, now, cm.aspect);
-  } else {
-    events = mapper.update(null, now);
-    if (now - lastFrameAt > 300) lastHands = [];
-  }
-  for (const ev of events) midi.send(toBytes(ev, mapper.p.channel));
-  if (events.some((e) => e.type === 'on')) vis.note(true);
+    play(demoTracks.update(raw, cm.aspect, now), cm.aspect, now);
+  } else if (now - lastFrameAt > 300) lastHands = [];
+  if (struck) { vis.note(true); struck = false; }
   const frozen = mapper.frozen;
   if (frozen !== wasFrozen) {
     wasFrozen = frozen;
     vis.freeze(frozen, lastHands.filter((h) => h.main).map((h) => ({ pts: h.pts.map(cm.map) })));
-  }
-
-  // calibration's live value
-  if (!$('cal').hidden) {
-    const m = lastHands.find((h) => h.main);
-    $('calNow').textContent = m ? `palm: ${(m.f.size * 100).toFixed(1)}  ·  distance ${(m.f.dist * 100).toFixed(0)} %` : 'palm: no hand';
   }
 
   vis.draw({
@@ -508,7 +631,6 @@ function frame(now) {
   }, now);
   readouts(frozen);
 }
-if (!filmMode) requestAnimationFrame(tick);
 
 // the page closes: notes off on the port
 window.addEventListener('pagehide', () => {
@@ -516,8 +638,9 @@ window.addEventListener('pagehide', () => {
 });
 
 // for the tests and the film: ?demo starts the demo at once, ?stage hides the bars
-const q = new URLSearchParams(location.search);
 if (q.has('demo') || filmMode) startDemo();
+// (from the plugin's OPEN H4ND: ?to=fx or ?to=link says where the hand goes)
+if (HOW[q.get('to')]) toWhat = q.get('to');
 if (q.has('stage')) document.body.classList.add('stage');
 // ?film: the clock is the caller's - h4nd.film(ms) draws the picture at ms into the demo (for the homepage's film)
 if (filmMode) {
@@ -525,4 +648,5 @@ if (filmMode) {
   $('intro').hidden = true;
   link.stop();
 }
-window.h4nd = { mapper, vis, link, midi, startDemo, stage, film: (ms) => frame(ms) };
+if (!filmMode) requestAnimationFrame(tick);
+window.h4nd = { tracker, get hands() { return lastHands; }, get drawnAt() { return drawnAt; }, mapper, vis, link, midi, startDemo, stage, film: (ms) => frame(ms) };

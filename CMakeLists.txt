@@ -46,6 +46,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT H4ND_LOCAL_TEST)
     list(APPEND H4ND_FORMATS LV2)
 endif()
 
+# (the effect: no app of its own - it needs a track)
+set(H4ND_FX_FORMATS ${H4ND_FORMATS})
+list(REMOVE_ITEM H4ND_FX_FORMATS Standalone)
+
 juce_add_plugin(H4ndLink
     PRODUCT_NAME "H4ND LINK"
     COMPANY_NAME "SWTD AUDIO"
@@ -95,6 +99,37 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(H4ndLink PUBLIC juce::juce_recommended_lto_flags)
 endif()
 
+# ---- H4ND FX, the effect: the hand on any track, no MIDI, no routing
+juce_add_plugin(H4ndFx
+    PRODUCT_NAME "H4ND FX"
+    COMPANY_NAME "SWTD AUDIO"
+    BUNDLE_ID "com.swtdaudio.h4ndfx"
+    LV2URI "https://github.com/swtdr34mz-afk/H4ND/fx"
+    PLUGIN_MANUFACTURER_CODE Swtd
+    PLUGIN_CODE H4fx
+    FORMATS ${H4ND_FX_FORMATS}
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD FALSE
+    VST3_CATEGORIES Fx Filter
+    AU_MAIN_TYPE kAudioUnitType_Effect)
+set(H4ND_FX_SOURCES src/fx/FxProcessor.cpp src/fx/FxEditor.cpp src/LinkServer.cpp)
+target_sources(H4ndFx PRIVATE ${H4ND_FX_SOURCES})
+target_include_directories(H4ndFx PRIVATE core src common)
+target_compile_definitions(H4ndFx PUBLIC ${H4ND_DEFS})
+target_link_libraries(H4ndFx PRIVATE
+    H4ndData
+    juce::juce_audio_utils
+    PUBLIC
+    juce::juce_recommended_config_flags
+    juce::juce_recommended_warning_flags)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_libraries(H4ndFx PUBLIC juce::juce_recommended_lto_flags)
+endif()
+
 # a picture of the editor, the processor's self test and the film's frames, without a window (tools/snapshot.cpp):
 #   -DH4ND_SNAPSHOT=ON
 option(H4ND_SNAPSHOT "build H4ndShot, the editor's picture and the self test" OFF)
@@ -106,4 +141,12 @@ if(H4ND_SNAPSHOT)
         JucePlugin_Build_Standalone=0 JucePlugin_VersionString="${H4ND_VERSION}" JucePlugin_Name="H4ND LINK"
         JUCE_ALSA=0 JUCE_JACK=0 JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0)
     target_link_libraries(H4ndShot PRIVATE H4ndData juce::juce_audio_utils juce::juce_recommended_config_flags)
+    # H4ndFxShot: the same for H4ND FX (tools/fxshot.cpp)
+    juce_add_console_app(H4ndFxShot PRODUCT_NAME "H4ndFxShot")
+    target_sources(H4ndFxShot PRIVATE tools/fxshot.cpp ${H4ND_FX_SOURCES})
+    target_include_directories(H4ndFxShot PRIVATE core src common)
+    target_compile_definitions(H4ndFxShot PRIVATE H4ND_NO_FACTORY=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1
+        JucePlugin_Build_Standalone=0 JucePlugin_VersionString="${H4ND_VERSION}" JucePlugin_Name="H4ND FX"
+        JUCE_ALSA=0 JUCE_JACK=0 JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0)
+    target_link_libraries(H4ndFxShot PRIVATE H4ndData juce::juce_audio_utils juce::juce_recommended_config_flags)
 endif()

@@ -36,7 +36,7 @@ component() {
     name="$(basename "$bundle")"
     base="${name%.*}"
     [ -n "$product" ] || product="$base"
-    pid="com.swtdr34mz.$(echo "$base" | tr -cd 'A-Za-z0-9' | tr 'A-Z' 'a-z').pkg.$id"
+    pid="com.swtdr34mz.$(echo "$base" | tr -cd 'A-Za-z0-9' | tr 'A-Z' 'a-z').pkg.$(echo "$id" | tr -d '0-9' | sed 's/^vst$/vst3/')"
 
     mkdir -p "$work/root-$id" "$work/scripts-$id"
     ditto "$bundle" "$work/root-$id/$name"
@@ -53,7 +53,7 @@ component() {
 exit 0
 EOF
     # a new AU shows up in the hosts without a restart of the Mac
-    if [ "$id" = au ]; then
+    if [ "${id#au}" != "$id" ]; then
         printf '#!/bin/sh\nkillall -9 AudioComponentRegistrar 2>/dev/null\nexit 0\n' > "$work/scripts-$id/postinstall"
     fi
     chmod +x "$work/scripts-$id"/*
@@ -78,12 +78,12 @@ EOF
 shopt -s nullglob
 n=0
 for b in "$src"/*.vst3; do
-    component vst3 "$b" /Library/Audio/Plug-Ins/VST3/SWTDR34MZ "VST3 plugin" \
+    component "vst3$n" "$b" /Library/Audio/Plug-Ins/VST3/SWTDR34MZ "$(basename "$b" .vst3) (VST3)" \
         "$(basename "$b"), for Ableton Live, Cubase, Bitwig, Reaper, FL Studio and other VST3 hosts."
     n=$((n + 1))
 done
 for b in "$src"/*.component; do
-    component au "$b" /Library/Audio/Plug-Ins/Components "Audio Unit" \
+    component "au$n" "$b" /Library/Audio/Plug-Ins/Components "$(basename "$b" .component) (Audio Unit)" \
         "$(basename "$b"), for Logic Pro, GarageBand, MainStage and other AU hosts."
     n=$((n + 1))
 done

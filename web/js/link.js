@@ -11,6 +11,19 @@ export class Link {
     this.timer = null;
   }
 
+  // may this page talk to programs on this computer? 'granted', 'denied', 'prompt' (Chrome 142 and later ask once), or
+  // 'granted' where the browser does not ask
+  async permission() {
+    for (const name of ['loopback-network', 'local-network-access']) {
+      try {
+        const st = await navigator.permissions.query({ name });
+        st.onchange = () => this.onChange();
+        return st.state;
+      } catch {}
+    }
+    return 'granted';
+  }
+
   start() {
     if (this.timer) return;
     this.scan();
