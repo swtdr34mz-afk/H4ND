@@ -2,12 +2,12 @@
 //   node tools/demo_frames.mjs > /tmp/demo_frames.jsonl
 // The plugin's snapshot tool plays them into the plugin (its film, its tests).
 import { demoHands, DEMO_LENGTH } from '../web/js/demo.js';
-import { handFeatures } from '../web/js/features.js';
+import { HandTracks } from '../web/js/features.js';
 const aspect = 16 / 9;
-const lines = [];
+const lines = [], tracks = new HandTracks();
 for (let f = 0; f < DEMO_LENGTH * 60; f++) {
   const t = (f * 1000) / 60;
-  const hands = demoHands(t, aspect).map((h) => ({ pts: h.pts, f: handFeatures(h.pts, aspect, h.side) }));
+  const hands = tracks.update(demoHands(t, aspect).map((h) => ({ ...h, world: null, score: 1 })), aspect, t);
   lines.push(JSON.stringify({
     type: 'frame', t: Math.round(t), aspect: +aspect.toFixed(4),
     hands: hands.map((h) => ({

@@ -184,8 +184,8 @@ export class Visuals {
       g.save();
       g.translate(w, 0);
       g.scale(-1, 1);
-      g.globalAlpha = this.camMode === 2 ? 0.85 : 0.42;
-      g.filter = this.camMode === 2 ? 'contrast(1.1) brightness(0.7)' : 'grayscale(1) contrast(1.7) brightness(0.55)';
+      g.globalAlpha = this.camMode === 2 ? 0.85 : 0.3;
+      g.filter = this.camMode === 2 ? 'contrast(1.1) brightness(0.7)' : 'grayscale(1) contrast(1.5) brightness(0.42)';
       g.drawImage(s.video, (w - dw) / 2, (h - dh) / 2, dw, dh);
       g.restore();
       g.filter = 'none';
