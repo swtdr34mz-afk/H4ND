@@ -1,6 +1,6 @@
 # HANDOFF (22.12.)
 
-State: H4ND 2.0 on branch `h4nd-2` (tracking on a worker thread, H4ND FX, SET UP in three steps).
+State: H4ND 2.0 released (tracking on a worker thread, H4ND FX, SET UP in three steps).
 
 - Tracking: `web/js/track-worker.js` (thread), `web/js/features.js` (rules, `HandTracks`), measured on `test/real-hands.json`.
 - H4ND FX: `core/FxEngine.h` (sound), `src/fx/` (plugin). Tests: `tests/fx_tests.cpp`, `H4ndFxShot --selftest`.
