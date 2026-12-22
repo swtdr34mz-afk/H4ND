@@ -36,7 +36,8 @@ public:
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return true; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    /* (it makes no sound: a DAW that puts silent plugins to sleep would stop the hand's notes) */
+    double getTailLengthSeconds() const override { return std::numeric_limits<double>::infinity(); }
     void updateTrackProperties(const TrackProperties &p) override;
 
     /* the presets: the factory's, then the user's (Documents/SWTD AUDIO/H4ND LINK Presets) */
@@ -71,7 +72,7 @@ public:
     /* ---- the link */
     h4nd::LinkServer server;
     void receive(const char *data, size_t n);   /* a message from the app (a link thread; the tests call it too) */
-    static juce::String appUrl() { return "https://swtdr34mz-afk.github.io/H4ND/"; }
+    static juce::String appUrl() { return "https://swtdr34mz-afk.github.io/H4ND/?to=link"; }
 
     /* ---- what the panel shows */
     struct Seen {

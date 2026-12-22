@@ -81,6 +81,7 @@ jobs:
           cmake -S tests -B build-tests -DCMAKE_BUILD_TYPE=Debug -DH4ND_ASAN=ON
           cmake --build build-tests --parallel 4
           build-tests/mapper_tests test/fixture.txt
+          build-tests/fx_tests
 
   # the panel as pictures (the whole window and every section zoomed, with the demo's hands in the SENSOR), every
   # control's tooltip, and the processor's self test: MIDI out, FREEZE, the state, presets, the link through a real
@@ -99,7 +100,7 @@ jobs:
       - name: build
         run: |
           cmake -B build-shot -G Ninja -DCMAKE_BUILD_TYPE=Release -DH4ND_SNAPSHOT=ON
-          cmake --build build-shot --target H4ndShot
+          cmake --build build-shot --target H4ndShot H4ndFxShot
       - name: self test, pictures, tooltips
         run: |
           node tools/demo_frames.mjs > frames.jsonl
@@ -109,6 +110,26 @@ jobs:
           xvfb-run -a $s shots/panel.png 1.0 frames.jsonl
           xvfb-run -a $s shots/panel-2x.png 2.0 frames.jsonl
           xvfb-run -a $s tips
+          f=build-shot/H4ndFxShot_artefacts/Release/H4ndFxShot
+          xvfb-run -a $f --selftest
+          xvfb-run -a $f tips
+          xvfb-run -a $f shots 1.0 frames.jsonl
+      - name: the whole way - a real hand's film, Chrome in front and covered, the link, the effect
+        # (up to three tries: a runner without a graphics chip is slow now and then)
+        run: |
+          pip install -q websocket-client
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          tests/camera_film.sh hand.mjpeg
+          cp -R web site && mkdir -p site/vendor/tasks-vision
+          v=$(sed -n "s/^const MP_VERSION = '\(.*\)';/\1/p" web/js/tracker.js)
+          npm pack "@mediapipe/tasks-vision@$v" --silent && tar xzf mediapipe-tasks-vision-*.tgz
+          cp -R package/vision_bundle.mjs package/wasm site/vendor/tasks-vision/
+          curl -fsSL --retry 5 --retry-delay 5 -o site/vendor/hand_landmarker.task https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+          for i in 1 2 3; do
+            xvfb-run -a python3 tests/camera.py site "$PWD/hand.mjpeg" build-shot/H4ndFxShot_artefacts/Release/H4ndFxShot && exit 0
+            echo "::warning::try $i did not pass"
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: H4ND-LINK-panel
@@ -169,10 +190,13 @@ jobs:
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $vs = & $vswhere -latest -property installationPath
           $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe | Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
-          $bin = Get-ChildItem build -Recurse -Filter *.vst3 -File | Where-Object { $_.FullName -match 'x86_64-win' } | Select-Object -First 1
-          $deps = & $dumpbin.FullName /dependents $bin.FullName | Out-String
-          Write-Host $deps
-          if ($deps -match '(?i)msvcp140|vcruntime140|api-ms-win-crt') { throw "plugin depends on the MSVC runtime DLLs" }
+          $bins = Get-ChildItem build -Recurse -Filter *.vst3 -File | Where-Object { $_.FullName -match 'x86_64-win' }
+          if ($bins.Count -lt 2) { throw "H4ND LINK and H4ND FX expected" }
+          foreach ($bin in $bins) {
+            $deps = & $dumpbin.FullName /dependents $bin.FullName | Out-String
+            Write-Host $deps
+            if ($deps -match '(?i)msvcp140|vcruntime140|api-ms-win-crt') { throw "$($bin.Name) depends on the MSVC runtime DLLs" }
+          }
 
       - name: pluginval (Windows)
         # every parameter, the state, the editor opened and closed, every buffer size and rate (strictness 8)
@@ -183,9 +207,11 @@ jobs:
             try { Invoke-WebRequest -Uri https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip -OutFile pluginval.zip; Expand-Archive pluginval.zip -DestinationPath pluginval; break }
             catch { if ($i -eq 6) { throw }; Start-Sleep -Seconds 10 }
           }
-          $p = Start-Process -FilePath pluginval/pluginval.exe -ArgumentList '--strictness-level','8','--timeout-ms','600000','--output-dir','pluginval-log','--validate','"build/H4ndLink_artefacts/Release/VST3/H4ND LINK.vst3"' -Wait -PassThru -NoNewWindow
-          Get-ChildItem pluginval-log -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName | Select-Object -Last 60 }
-          if ($p.ExitCode -ne 0) { throw "pluginval failed ($($p.ExitCode))" }
+          foreach ($v in 'build/H4ndLink_artefacts/Release/VST3/H4ND LINK.vst3','build/H4ndFx_artefacts/Release/VST3/H4ND FX.vst3') {
+            $p = Start-Process -FilePath pluginval/pluginval.exe -ArgumentList '--strictness-level','8','--timeout-ms','600000','--output-dir','pluginval-log','--validate',"`"$v`"" -Wait -PassThru -NoNewWindow
+            Get-ChildItem pluginval-log -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName | Select-Object -Last 60 }
+            if ($p.ExitCode -ne 0) { throw "pluginval failed: $v ($($p.ExitCode))" }
+          }
 
       - name: pluginval (Linux)
         # up to three tries: pluginval's own VST3 host can crash by itself at the end of its parameter fuzz test
@@ -195,11 +221,14 @@ jobs:
         run: |
           curl -fsSL --retry 6 --retry-all-errors --retry-delay 10 -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Linux.zip
           unzip -q pluginval.zip
-          for i in 1 2 3; do
-            xvfb-run -a ./pluginval --strictness-level 8 --timeout-ms 600000 --validate "build/H4ndLink_artefacts/Release/VST3/H4ND LINK.vst3" && exit 0
-            echo "::warning::pluginval try $i did not pass"
+          for v in "build/H4ndLink_artefacts/Release/VST3/H4ND LINK.vst3" "build/H4ndFx_artefacts/Release/VST3/H4ND FX.vst3"; do
+            ok=0
+            for i in 1 2 3; do
+              if xvfb-run -a ./pluginval --strictness-level 8 --timeout-ms 600000 --validate "$v"; then ok=1; break; fi
+              echo "::warning::pluginval try $i did not pass ($v)"
+            done
+            [ $ok = 1 ] || exit 1
           done
-          exit 1
 
       - name: auval (macOS)
         # the Audio Unit checked as Logic and Ableton check it (informative)
@@ -209,27 +238,30 @@ jobs:
         run: |
           mkdir -p ~/Library/Audio/Plug-Ins/Components
           cp -R "build/H4ndLink_artefacts/Release/AU/H4ND LINK.component" ~/Library/Audio/Plug-Ins/Components/
+          cp -R "build/H4ndFx_artefacts/Release/AU/H4ND FX.component" ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar || true
           auval -v aumu H4nd Swtd
+          auval -v aufx H4fx Swtd
 
       - name: package
         shell: bash
         run: |
           a="build/H4ndLink_artefacts/Release"
+          x="build/H4ndFx_artefacts/Release"
           mkdir -p dist
           if [ "${{ runner.os }}" = "Windows" ]; then
             # (the VST3 only: no standalone .exe, which Windows Defender likes to flag)
             o="H4ND-LINK-$V-Windows-VST3"
             mkdir -p "$o"
-            cp -R "$a/VST3/H4ND LINK.vst3" "$o/"
+            cp -R "$a/VST3/H4ND LINK.vst3" "$x/VST3/H4ND FX.vst3" "$o/"
             cp README.md CHANGES.md "$o/"
             7z a "dist/$o.zip" "$o" > /dev/null
           elif [ "${{ runner.os }}" = "macOS" ]; then
             o="H4ND-LINK-$V-macOS"
             mkdir -p "$o"
-            cp -R "$a/VST3/H4ND LINK.vst3" "$a/AU/H4ND LINK.component" "$a/Standalone/H4ND LINK.app" "$o/"
+            cp -R "$a/VST3/H4ND LINK.vst3" "$a/AU/H4ND LINK.component" "$a/Standalone/H4ND LINK.app" "$x/VST3/H4ND FX.vst3" "$x/AU/H4ND FX.component" "$o/"
             for b in "$o"/*.vst3 "$o"/*.component "$o"/*.app; do codesign --force --deep -s - "$b"; done
-            lipo -info "$o/H4ND LINK.vst3/Contents/MacOS/H4ND LINK"
+            lipo -info "$o/H4ND LINK.vst3/Contents/MacOS/H4ND LINK" "$o/H4ND FX.vst3/Contents/MacOS/H4ND FX"
             cp README.md CHANGES.md "$o/"
             ditto -c -k --sequesterRsrc --keepParent "$o" "dist/$o.zip"
             # the installer: no xattr step (packaging/macos/build_pkg.sh)
@@ -237,7 +269,7 @@ jobs:
           else
             o="H4ND-LINK-$V-Linux-x64"
             mkdir -p "$o"
-            cp -R "$a/VST3/H4ND LINK.vst3" "$a/LV2/H4ND LINK.lv2" "$a/Standalone/H4ND LINK" "$o/"
+            cp -R "$a/VST3/H4ND LINK.vst3" "$a/LV2/H4ND LINK.lv2" "$a/Standalone/H4ND LINK" "$x/VST3/H4ND FX.vst3" "$x/LV2/H4ND FX.lv2" "$o/"
             cp README.md CHANGES.md "$o/"
             tar czf "dist/$o.tar.gz" "$o"
           fi

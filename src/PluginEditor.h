@@ -23,8 +23,9 @@ public:
     void mouseMove(const juce::MouseEvent &) override { repaint(); }
     void mouseExit(const juce::MouseEvent &) override { repaint(); }
     std::function<void(float)> onSize;
+    std::function<void(juce::Component *, juce::Rectangle<int>)> onTo;   /* (where the MIDI goes: the panel's menu) */
     void say(const juce::String &s);
-    enum { B_PREV, B_NEXT, B_PRESET, B_SAVE, B_OPEN, B_SMALLER, B_BIGGER, NB };
+    enum { B_PREV, B_NEXT, B_PRESET, B_SAVE, B_OPEN, B_TO, B_SMALLER, B_BIGGER, NB };
     juce::Rectangle<float> box(int b) const;
 
 private:
@@ -32,7 +33,7 @@ private:
     void presetMenu();
     void saveDialog();
     H4ndProcessor &proc;
-    juce::String shown, msg;
+    juce::String shown, shownTo, msg;
     juce::uint32 msgUntil = 0;
     bool linked = false;
     std::unique_ptr<juce::AlertWindow> dialog;

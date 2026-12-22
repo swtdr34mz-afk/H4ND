@@ -13,7 +13,7 @@ Bar::Bar(H4ndProcessor &p) : proc(p)
 
 juce::Rectangle<float> Bar::box(int b) const
 {
-    static const float X[NB][2] = {{14, 40}, {60, 40}, {110, 380}, {500, 80}, {594, 136}, {1494, 44}, {1546, 44}};
+    static const float X[NB][2] = {{14, 40}, {60, 40}, {110, 380}, {500, 80}, {594, 136}, {744, 330}, {1494, 44}, {1546, 44}};
     return {X[b][0], 7.0f, X[b][1], (float)H - 14.0f};
 }
 
@@ -29,10 +29,12 @@ void Bar::timerCallback()
     const int n = proc.getCurrentProgram();
     auto t = juce::String(n + 1).paddedLeft('0', 2) + "  " + proc.presetName() + (proc.edited() ? "  *" : "");
     const bool l = proc.linked();
-    if (t != shown || l != linked || (msg.isNotEmpty() && juce::Time::getMillisecondCounter() > msgUntil)) {
+    const auto to = proc.port.isEmpty() ? juce::String("MY DAW") : proc.port.toUpperCase() + (proc.portFailed() ? " (BUSY)" : "");
+    if (t != shown || l != linked || to != shownTo || (msg.isNotEmpty() && juce::Time::getMillisecondCounter() > msgUntil)) {
         if (juce::Time::getMillisecondCounter() > msgUntil)
             msg.clear();
         shown = t;
+        shownTo = to;
         linked = l;
         repaint();
     }
@@ -65,6 +67,18 @@ void Bar::paint(juce::Graphics &g)
         g.fillRoundedRectangle(r, 5.0f);
         g.setColour(juce::Colour(0xff00d4ff).withAlpha(over ? 0.9f : 0.5f));
         g.drawRoundedRectangle(r.reduced(0.5f), 5.0f, 1.2f);
+        if (b == B_TO) {
+            auto in = r.reduced(12, 0);
+            g.setColour(juce::Colour(0xff9aa4ae));
+            g.setFont(font(14.0f, true));
+            g.drawText("PLAYS TO", in.removeFromLeft(76.0f), juce::Justification::centredLeft);
+            g.setColour(col::CYAN);
+            g.setFont(lcdFont(22.0f));
+            g.drawFittedText(shownTo, in.withTrimmedRight(18).toNearestInt(), juce::Justification::centredLeft, 1, 0.75f);
+            g.setFont(font(15.0f, true));
+            g.drawText(juce::String::fromUTF8("\xe2\x96\xbe"), in.removeFromRight(14.0f), juce::Justification::centred);
+            continue;
+        }
         juce::String t = b == B_PREV ? juce::String::fromUTF8("\xe2\x97\x80") : b == B_NEXT ? juce::String::fromUTF8("\xe2\x96\xb6")
                          : b == B_SAVE ? "SAVE" : b == B_OPEN ? "OPEN H4ND" : b == B_SMALLER ? "A-" : "A+";
         auto tr = r;
@@ -80,13 +94,13 @@ void Bar::paint(juce::Graphics &g)
         g.drawFittedText(t, tr.toNearestInt(), juce::Justification::centred, 1, 0.8f);
     }
     g.setFont(font(14.5f, false));
-    const auto line = juce::Rectangle<int>(750, 0, 660, H);
+    const auto line = juce::Rectangle<int>(1092, 0, 310, H);
     if (msg.isNotEmpty()) {
         g.setColour(col::CYAN);
         g.drawFittedText(msg, line, juce::Justification::centredLeft, 1, 0.85f);
     } else {
         g.setColour(juce::Colour(0xff8a939c));
-        g.drawFittedText(juce::String::fromUTF8("click a section's name to zoom in  \xc2\xb7  right click a knob: MIDI learn"), line,
+        g.drawFittedText(juce::String::fromUTF8("right click a knob: MIDI learn"), line,
                          juce::Justification::centredLeft, 1, 0.85f);
     }
 }
@@ -171,6 +185,7 @@ void Bar::mouseDown(const juce::MouseEvent &e)
         juce::URL(H4ndProcessor::appUrl()).launchInDefaultBrowser();
         say("H4ND opens in your browser (Chrome or Edge): START CAMERA, and the lamp lights");
         break;
+    case B_TO: if (onTo) onTo(this, localAreaToGlobal(box(B_TO).toNearestInt())); break;
     case B_SMALLER: if (onSize) onSize(-0.1f); break;
     case B_BIGGER: if (onSize) onSize(0.1f); break;
     default: break;
@@ -185,6 +200,7 @@ H4ndEditor::H4ndEditor(H4ndProcessor &p) : AudioProcessorEditor(p), proc(p), pan
     addAndMakeVisible(bar);
     addAndMakeVisible(holder);
     holder.addAndMakeVisible(panel);
+    bar.onTo = [this](juce::Component *c, juce::Rectangle<int> r) { panel.outputMenu(c, r); };
     panel.say = [this](const juce::String &s) { bar.say(s); };
     zoom = std::make_unique<szoom::Driver>(holder, panel, (float)hui::Panel::W, (float)hui::Panel::H, hui::col::CYAN, hui::col::PRINT, &panel.sharp);
     zoom->setSections(panel.zoomSections());
@@ -193,8 +209,8 @@ H4ndEditor::H4ndEditor(H4ndProcessor &p) : AudioProcessorEditor(p), proc(p), pan
     if (auto *d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
         area = d->userArea;
     double fit = juce::jlimit(0.4, 2.0, juce::jmin((area.getWidth() - 40) / W, (area.getHeight() - 90) / H));
-    /* the very first time: as large as the screen allows (90 % of its width, 85 % of its height) */
-    const double first = juce::jlimit(0.4, fit, juce::jmin(area.getWidth() * 0.9 / W, area.getHeight() * 0.85 / H));
+    /* the very first time: its own size, at most 70 % of the screen (FL Studio puts a frame of its own round it) */
+    const double first = juce::jlimit(0.4, juce::jmin(1.0, fit), juce::jmin(area.getWidth() * 0.7 / W, area.getHeight() * 0.7 / H));
     const double kept = (double)proc.uiScale.load();
     const bool keptSet = proc.uiScaleSet;
     setResizable(true, true);
@@ -230,8 +246,7 @@ void H4ndEditor::resized()
     if (zoom)
         zoom->resized();
     /* the ?: in the bar, left of A- */
-    const float d = 30.0f * s;
-    help.setBounds(juce::Rectangle<float>(d, d).withCentre({1462.0f * s, (float)barH * 0.5f}).toNearestInt());
+    help.kofiSide(-1).place(1462.0f / hui::Panel::W, (float)barH * 0.5f / (float)juce::jmax(1, getHeight()), 30.0f / hui::Panel::W);
     help.toFront(false);
     if (!sized)
         return;
