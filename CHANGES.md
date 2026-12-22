@@ -4,7 +4,7 @@
 [major]
 - **New: H4ND FX, an effect.** Put it on any track (FL Studio: a mixer slot, Cubase: an insert) and your hand plays that track: height moves the filter, distance the volume, a fist freezes the sound. No MIDI, no routing, works with every synth. Click what a move does to change it: filter, resonance, volume, reverb, pan.
 - **The hand keeps playing behind your DAW.** The app used to stop tracking as soon as another window covered the browser. Now it goes on.
-- **Tracking rebuilt:** finger rules measured on real hands (a folded thumb no longer counts as a finger), a change of fingers counts after about 0.07 s (it took 0.35 s), the filter follows more than twice as fast, a turned hand or a fist hardly moves the volume any more, left and right are no longer mixed up.
+- **Tracking rebuilt:** finger rules measured on real hands (a folded thumb no longer counts as a finger), a change of fingers counts after about 0.1 s (it took 0.35 s), the filter follows more than twice as fast, a turned hand or a fist hardly moves the volume any more, left and right are no longer mixed up.
 - **SET UP in three steps:** camera, show your hand far and near (nothing to click), choose where it plays. Everything else is under ADVANCED.
 - The app shows how many pictures a second your camera sends, and says so when it is too dark or another program holds the camera.
 - H4ND LINK: PLAYS TO at the top (your DAW or a MIDI port), with the steps for FL Studio, Cubase and Ableton Live.
