@@ -331,9 +331,11 @@ jobs:
         run: |
           grep -q 'no-announce' notes.md && { echo 'no-announce: no post'; exit 0; }
           NEW=$(sed '/^[[:space:]]*$/d' notes.md)
-          MSG=$(printf '**H4ND %s is out** - your webcam turns your hand into a controller for every synth: height = filter, distance = volume, fingers = chords, fist = freeze.\n\n%s\n\n**Open H4ND:** https://swtdr34mz-afk.github.io/H4ND/\n**H4ND LINK for your DAW:** https://github.com/%s/releases/tag/v%s' \
-                "$V" "$NEW" "$GITHUB_REPOSITORY" "$V")
-          MSG=$(printf '%s' "$MSG" | head -c 1990)
+          # (the links always fit: only the notes are shortened, at the end of a line - Discord takes 2000 characters)
+          HEAD=$(printf '**H4ND %s is out** - your webcam turns your hand into a controller: H4ND FX plays any track, H4ND LINK plays your synths.' "$V")
+          LINKS=$(printf '**Open H4ND:** https://swtdr34mz-afk.github.io/H4ND/\n**H4ND FX and H4ND LINK for your DAW:** https://github.com/%s/releases/tag/v%s' "$GITHUB_REPOSITORY" "$V")
+          NEW=$(printf '%s\n' "$NEW" | awk -v max=$((1950 - ${#HEAD} - ${#LINKS})) '{ n += length($0) + 1; if (n > max) exit; print }')
+          MSG=$(printf '%s\n\n%s\n\n%s' "$HEAD" "$NEW" "$LINKS")
           jq -n --arg c "$MSG" '{content: $c, username: "H4ND", allowed_mentions: {parse: []}}' > payload.json
           curl -fsS -H "Content-Type: application/json" -d @payload.json "$WEBHOOK"
 
