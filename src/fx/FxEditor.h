@@ -9,6 +9,7 @@
 #include "FxProcessor.h"
 #include <functional>
 #include <memory>
+#include "../../common/SwtdPicture.h"
 
 namespace fxui
 {
@@ -79,4 +80,5 @@ private:
     swtd::ValueEntry values;
     swtd::HelpButton help{"h4nd"};
     bool sized = false;
+    swtd::SoftWindow softWindow{*this};          /* Windows: drawn in software (SwtdPicture.h) */
 };

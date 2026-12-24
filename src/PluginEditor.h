@@ -10,6 +10,7 @@
 #include "TipsText.h"
 #include "ui/Panel.h"
 #include <juce_audio_utils/juce_audio_utils.h>
+#include "../common/SwtdPicture.h"
 
 namespace hui
 {
@@ -61,4 +62,5 @@ private:
     swtd::Tips tips{this, "h4nd", kTips};
     swtd::HelpButton help{"h4nd"};
     bool sized = false;
+    swtd::SoftWindow softWindow{*this};          /* Windows: drawn in software (SwtdPicture.h) */
 };
