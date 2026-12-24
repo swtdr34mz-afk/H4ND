@@ -2,7 +2,7 @@
 
 ## Unreleased
 - Windows: the open window needs less CPU while knobs move, by automation or MIDI. It looks the same as before. <!-- no-announce -->
-- While you drag the window's corner the panel is only stretched, and drawn sharp again the moment you stop. <!-- no-announce -->
+- While you drag the window's corner one picture is stretched, and drawn sharp again the moment you stop. <!-- no-announce -->
 
 ## 2.0
 - **New: H4ND FX, an effect.** Put it on any track (FL Studio: a mixer slot, Cubase: an insert) and your hand plays that track: height moves the filter, distance the volume, a fist freezes the sound. No MIDI, no routing, works with every synth. Click what a move does to change it: filter, resonance, volume, reverb, pan.
