@@ -89,6 +89,28 @@ int main(int argc, char **argv)
             CHECK(std::memcmp(&s.l[a], &o.l[a], n * 4) == 0, "the hand gone: the track as it was");
         }
         {
+            /* a camera of 30 pictures a second, a hand going up evenly: the volume goes up evenly too, not in 30 steps */
+            FxEngine e; e.prepare(sr);
+            FxHand h = at(1.0f, 0.0f);
+            h.gap = 1000.0f / 30.0f;
+            std::vector<float> l(32, 0.1f), r(32, 0.1f);
+            float was = 0.0f, lo = 1e9f, hi = 0.0f, late = 0.0f;
+            int pic = -1;
+            for (int i = 0; i * 32 < (int)(sr * 1.4f); ++i) {
+                const float t = (float)i * 32.0f / sr;
+                if ((int)(t * 30.0f) != pic)
+                    pic = (int)(t * 30.0f), h.pos[1] = std::min(1.0f, std::max(0.0f, ((float)pic / 30.0f - 0.4f) / 0.8f));
+                e.process(l.data(), r.data(), 32, p, h);
+                const float v = e.value(Dest::Volume), rate = (v - was) * sr / 32.0f;
+                was = v;
+                if (t > 0.6f && t < 1.15f) {
+                    lo = std::min(lo, rate), hi = std::max(hi, rate);
+                    late = std::max(late, ((t - 0.4f) / 0.8f - v) * 0.8f);
+                }
+            }
+            CHECK(hi < 1.6f * lo && late < 0.045f, "30 pictures a second: no steps (its speed %.2f to %.2f a second), %.0f ms behind", lo, hi, late * 1000.0f);
+        }
+        {
             /* STAY */
             FxEngine e; e.prepare(sr);
             FxParams q = p; q.stay = true;

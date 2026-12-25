@@ -3,6 +3,7 @@
 // if they are missing (a copy of the page run from disk), from the jsDelivr CDN and Google's model storage.
 
 import { HandTracks, calib } from './features.js';
+import { Eye } from './view.js';
 
 const MP_VERSION = '0.10.14';
 const LOCAL = new URL('../vendor/', import.meta.url).href;
@@ -132,18 +133,21 @@ export class Tracker {
       }
     }
     this.thread = false;
-    const me = ++this.run, tracks = new HandTracks();
+    const me = ++this.run, tracks = new HandTracks(), eye = new Eye();
     let last = -1, lastAt = 0, fps = 0;
     const step = () => {
       if (me !== this.run) return;
       if (video.readyState >= 2 && video.currentTime !== last && video.videoWidth) {
         last = video.currentTime;
-        const at = performance.now(), aspect = video.videoWidth / video.videoHeight;
-        const hands = tracks.update(toHands(this.landmarker.detectForVideo(video, at), this.swap), aspect, at);
+        const at = performance.now(), w = video.videoWidth, h = video.videoHeight, aspect = w / h;
+        const seen = eye.look(video, w, h, at, (c) => this.landmarker.detectForVideo(c, at), this.hands > 1);
         const gap = at - lastAt;
         lastAt = at;
         if (gap > 0 && gap < 500) fps = fps ? fps * 0.92 + 0.08 * (1000 / gap) : 1000 / gap;
-        this.onHands({ hands, aspect, at: performance.timeOrigin + at, ms: performance.now() - at, fps });
+        if (!seen.away) {
+          const hands = tracks.update(toHands(seen, this.swap), aspect, at);
+          this.onHands({ hands, aspect, at: performance.timeOrigin + at, ms: performance.now() - at, fps, lum: eye.view.lum });
+        }
       }
       requestAnimationFrame(step);
     };

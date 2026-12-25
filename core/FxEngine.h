@@ -40,6 +40,7 @@ struct FxHand {
     bool here = false;
     std::array<float, 3> pos{{0.0f, 0.0f, 0.0f}};   /* height, distance, side, 0..1 */
     float fist = 0.0f;
+    float gap = 33.0f;   /* ms from one picture to the next */
 };
 
 class FxEngine
@@ -129,14 +130,22 @@ public:
         const bool on = h.here || (p.stay && presence > 0.0f);
         if (on && presence <= 0.0f)
             for (int d = 0; d < (int)Dest::Count; ++d)
-                handSm[(size_t)d] = hand[(size_t)d];   /* (a hand that comes back starts where it is, not where it left) */
+                handSm[(size_t)d] = way[(size_t)d] = to[(size_t)d] = hand[(size_t)d];   /* (a hand that comes back starts where it is, not where it left) */
         const float outG = std::pow(10.0f, p.outDb / 20.0f);
         if (first) {
             cur = aim;
-            handSm = hand;
+            handSm = way = to = hand;
             outNow = outG;
             first = false;
         }
+
+        /* from one picture to the next in an even line, then softened: together as late as SMOOTH says. (A jump for every
+         * picture, softened alone, was a staircase of 30 steps a second: a quick sweep growled.) */
+        const float line = std::min(std::min(60.0f, std::max(6.0f, h.gap)), 2.0f * p.smooth);
+        const float soft = std::max(5.0f, p.smooth - 0.5f * line) * 0.001f;
+        for (size_t d = 0; d < hand.size(); ++d)
+            if (hand[d] != to[d])
+                to[d] = hand[d], left[d] = line * 0.001f;
 
         for (int at = 0; at < n; at += STEP) {
             const int m = std::min(STEP, n - at);
@@ -144,14 +153,18 @@ public:
             presence += ((on ? 1.0f : 0.0f) - presence) * (1.0f - std::exp(-dt / (on ? 0.05f : 0.18f)));
             if (!on && presence < 0.002f)
                 presence = 0.0f;
-            const float k = 1.0f - std::exp(-dt / (0.001f * std::max(6.0f, p.smooth)));
+            const float k = 1.0f - std::exp(-dt / soft);
             std::array<bool, (size_t)Dest::Count> moved{};
             for (int s = 0; s < 3; ++s)
                 if (p.dest[(size_t)s] > 0 && p.dest[(size_t)s] < (int)Dest::Count)
                     moved[(size_t)p.dest[(size_t)s]] = true;
             const auto before = cur;
             for (size_t d = 1; d < (size_t)Dest::Count; ++d) {
-                handSm[d] += (hand[d] - handSm[d]) * k;
+                if (left[d] <= dt)
+                    way[d] = to[d], left[d] = 0.0f;
+                else
+                    way[d] += (to[d] - way[d]) * (dt / left[d]), left[d] -= dt;
+                handSm[d] += (way[d] - handSm[d]) * k;
                 const float t = moved[d] ? aim[d] + (handSm[d] - aim[d]) * presence : aim[d];
                 cur[d] += (t - cur[d]) * (moved[d] && presence > 0.0f ? 1.0f : 1.0f - std::exp(-dt / 0.02f));
                 if (std::fabs(cur[d] - t) < 1.0e-5f)
@@ -365,7 +378,7 @@ private:
     std::array<Grain, GRAINS> grains{};
     std::array<Chan, 2> filt{};
     std::array<float, 3> last{{0.5f, 0.5f, 0.5f}};
-    std::array<float, (size_t)Dest::Count> cur{}, hand{}, handSm{};
+    std::array<float, (size_t)Dest::Count> cur{}, hand{}, handSm{}, to{}, way{}, left{};
     float presence = 0.0f, fistFor = 0.0f, frz = 0.0f, mut = 0.0f, lim = 1.0f, outNow = 1.0f, heldPow = 0.0f, cloudPow = 0.0f, cloudGain = 1.0f;
     float gWas = -1.0f, kWas = -1.0f, amtWas = 0.0f;
     bool frozen = false, fistOn = false, first = true, wasHigh = false;

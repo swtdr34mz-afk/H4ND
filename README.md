@@ -72,7 +72,8 @@ it, the **?** opens the manual and switches the tooltips.
 - **MIDI**: the port and channel the app plays itself; **MAP**: what it plays there (as on the plugin's panel).
 - **CAM**: the camera as a dark ghost, clear, or not at all. **STAGE** (or **F**): only the show, full screen, for a
   projector or a stream. **SET UP**: your far and near, and where the hand plays. **Space**: freeze by hand.
-- Good tracking: light on your hand (not behind it), palm to the camera, hand and forearm in the picture.
+- Good tracking: light on your hand (not behind it), palm to the camera, hand and forearm in the picture. How it works and
+  how exact it is: [docs/tracking.md](docs/tracking.md).
 
 ## Building
 

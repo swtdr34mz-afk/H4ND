@@ -180,7 +180,8 @@ jobs:
           packages: ${{ env.LINUX_DEPS }} xvfb
 
       - name: quick build (pull requests; a release is built as always)
-        if: github.event_name == 'pull_request'
+        # (not on the Mac: Homebrew has no ready ccache for the Intel runner any more and compiles LLVM for it, 90 minutes)
+        if: github.event_name == 'pull_request' && runner.os != 'macOS'
         uses: swtdr34mz-afk/swtd-common/.github/actions/quick@stable
 
       - name: configure

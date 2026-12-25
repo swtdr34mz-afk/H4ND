@@ -4,45 +4,65 @@
 // a mirror, so x is turned round here: x 1 = to the player's right. MediaPipe names the hands as if the picture were
 // mirrored already; from a plain webcam its "Left" is the player's right hand (swap: the app's L/R switch).
 
-const WRIST = 0;
-const TIPS = [4, 8, 12, 16, 20];
-const PIPS = [3, 6, 10, 14, 18];
-
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 export const X0 = 0.12, XW = 0.76, Y0 = 0.88, YH = 0.62;
 
 // calibration: how big the palm looks far away and near (as a share of the picture's height). CALIBRATE sets them.
 export const calib = { far: 0.1, near: 0.32 };
 
-// the 21 points in 3D when the tracker gives them (metres, round the hand); else the picture's, taken as flat
-const H3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
-
-// What the shape of a hand says, before any yes or no. Measured on photos of real hands (test/real-hands.json):
-//   reach  of a finger: its tip's way to the wrist over its middle joint's. Stretched 1.25 .. 1.45, folded 0.55 .. 1.09
-//   thumb: its tip's way to the little finger's knuckle, over the palm's length, 3D and picture averaged. Out 1.1 and
-//          more, folded over the palm (a V sign, a pointing finger) 0.4 .. 0.77. The thumb's own joints say nothing:
-//          a folded thumb is nearly straight.
-export function measure(P, W) {
-  const palm3 = H3(W[9], W[0]) || 1e-6, palm2 = Math.hypot(P[9].x - P[0].x, P[9].y - P[0].y) || 1e-6;
-  const reach = [];
-  for (let f = 1; f < 5; f++) reach.push(H3(W[TIPS[f]], W[0]) / (H3(W[PIPS[f]], W[0]) || 1e-6));
-  // (a hand seen from its edge or pointing at the camera has a short palm in the picture: then 3D alone)
-  const flat = clamp01((palm2 / (S_OF(P) || 1e-6) - 0.55) / 0.3);
-  const t3 = H3(W[4], W[17]) / palm3, t2 = Math.hypot(P[4].x - P[17].x, P[4].y - P[17].y) / palm2;
-  return { reach, thumb: t3 + (t2 - t3) * 0.5 * flat };
+// ---- fingers: out or folded. Learned from photos of 6300 real hands (webcams, 220 people, bright, dark, from the back,
+// turned) whose fingers were counted by people: a weighted sum of what a finger looks like, in the picture (2D) and in
+// the tracker's 3D points. Neither alone is right: the 3D is wrong about a finger the picture shows plainly in one hand
+// of thirty, and the picture about one that points at the camera. Tested on a collection left out of the learning, a
+// wrong count in 1.5 % of the webcam hands (3 % with fixed borders on the 3D, which missed every tenth thumb).
+const sub = (a, b) => [a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0)];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const len = (a) => Math.sqrt(dot(a, a));
+const cos = (a, b) => dot(a, b) / (len(a) * len(b) + 1e-6);
+const lim4 = (v) => (v < -4 ? -4 : v > 4 ? 4 : v);
+// the longest way across the palm: hardly changes when the hand turns or closes
+const across = (Q) => Math.max(len(sub(Q[9], Q[0])), len(sub(Q[5], Q[0])), 1.05 * len(sub(Q[17], Q[0])), 1.35 * len(sub(Q[5], Q[17]))) + 1e-6;
+function fingerLooks(Q, f, L, out) {
+  const w = Q[0], k = Q[1 + 4 * f], p = Q[2 + 4 * f], d = Q[3 + 4 * f], t = Q[4 + 4 * f];
+  const up = sub(k, w), on = sub(t, k), kp = sub(p, k);
+  out.push(len(sub(t, w)) / (len(sub(p, w)) + 1e-6),                                    // the tip's way to the wrist over the middle joint's
+    len(on) / (len(kp) + len(sub(d, p)) + len(sub(t, d)) + 1e-6),                       // how straight
+    cos(kp, sub(t, p)),                                                                 // the bend at the middle joint
+    dot(on, up) / (len(up) * L + 1e-6));                                                  // how far the tip goes on past its knuckle
 }
-const S_OF = (P) => Math.max(1e-4, (Math.hypot(P[0].x - P[9].x, P[0].y - P[9].y) + Math.hypot(P[5].x - P[17].x, P[5].y - P[17].y) * 1.35) / 2);
+function thumbLooks(Q, L, out) {
+  const t = Q[4];
+  const ax = sub(Q[5], Q[17]);
+  out.push(len(sub(t, Q[17])) / L, dot(sub(t, Q[5]), ax) / (dot(ax, ax) + 1e-6),         // past the index finger's knuckle, sideways
+    len(sub(t, Q[5])) / L, len(sub(t, Q[6])) / L, cos(sub(Q[3], Q[2]), sub(t, Q[3])),
+    cos(sub(t, Q[2]), sub(Q[5], Q[0])), len(sub(t, Q[13])) / L);
+}
+const FINGER = [-5.715, 3.267, -3.043, -0.4704, 6.781, 0.9587, 0.9957, 0.9026, 2.775];
+const THUMB = [-24.53, 5.379, 1.54, -3.744, 11.22, 3.109, 7.898, -4.197, 3.321, -0.1113, -1.758, 3.095, 2.366, 2.913, -0.3323];
+const weigh = (W, v) => v.reduce((a, x, i) => a + W[i + 1] * lim4(x), W[0]);
+
+// how sure each finger is out: thumb, index .. little finger; above 0 out, below 0 folded, +-3 is sure
+export function sure(P, W) {
+  const flat = P.map((p) => ({ x: p.x, y: p.y, z: 0 }));
+  const v = [], LW = across(W), LP = across(flat);
+  thumbLooks(W, LW, v);
+  thumbLooks(flat, LP, v);
+  const out = [lim4(weigh(THUMB, v))];
+  for (let f = 1; f < 5; f++) {
+    const u = [];
+    fingerLooks(W, f, LW, u);
+    fingerLooks(flat, f, LP, u);
+    out.push(lim4(weigh(FINGER, u)));
+  }
+  return out;
+}
 
 // out or folded, with a gap between the two borders so a finger half way does not flicker
-export const REACH_ON = 1.22, REACH_OFF = 1.12, THUMB_ON = 1.0, THUMB_OFF = 0.88;
-export function stretched(m, was = null) {
-  const ext = [m.thumb > (was && was[0] ? THUMB_OFF : THUMB_ON)];
-  for (let f = 0; f < 4; f++) ext.push(m.reach[f] > (was && was[f + 1] ? REACH_OFF : REACH_ON));
-  return ext;
-}
+const GAP = 0.5;
+export const stretched = (m, was = null) => m.map((v, i) => v > (was ? (was[i] ? -GAP : GAP) : 0));
 // how much of a fist: the four fingers folded (half the average, half the least folded: one finger out is no fist)
 export function fistOf(m) {
-  const c = m.reach.map((r) => clamp01((1.15 - r) / 0.2));
+  const c = m.slice(1).map((v) => 1 / (1 + Math.exp(v)));
   return 0.5 * (c[0] + c[1] + c[2] + c[3]) / 4 + 0.5 * Math.min(...c);
 }
 // the fingers that count: with the four folded the hand is a fist wherever the thumb is (a thumb lies outside a fist)
@@ -77,7 +97,7 @@ function spreadOf(P) {   // index to pinky, for the pictures
 // one picture of one hand, on its own (the tests, the demo). pts: 21 {x, y}, mirrored (x 1 = right); world: 3D or null
 export function handFeatures(pts, aspect, side, world = null) {
   const P = pts.map((p) => ({ x: p.x * aspect, y: p.y }));   // (distances in units of the picture's height)
-  const m = measure(P, world || P);
+  const m = sure(P, world || P);
   const ext = stretched(m);
   return { side, ...place(palmOf(P), sizeOf(P), aspect), fist: fistOf(m), fingers: countOf(ext), ext, spread: spreadOf(P) };
 }
@@ -99,15 +119,18 @@ export class Euro {
 export const KEEP_MS = 300;      // a hand not seen this long is a new one when it comes back
 export const SETTLE_MS = 50;     // a finger count held this long counts ...
 export const ZERO_MS = 130;      // ... no finger at all: longer, a fist gets there first (it freezes the chord)
+const DOUBT = 0.02;              // s
 const MOVING = 2.5;              // fingers folding or opening faster than this (a second): wait for where they stop
 const MOVING_MS = 130;           // ... but not longer than this
 export class HandTracks {
-  constructor() { this.t = []; this.next = 1; }
+  constructor() { this.t = []; this.next = 1; this.at = -1e9; }
   reset() { this.t = []; }
 
   // raw: [{ pts, world, side, score }], now ms. Returns the hands, the longest seen first: [{ id, pts, side, f }]
   update(raw, aspect, now) {
-    this.t = this.t.filter((k) => now - k.seen < KEEP_MS);
+    const keep = Math.max(KEEP_MS, 2.5 * Math.min(600, now - this.at));   // (a very slow computer: two pictures are a hand still)
+    this.at = now;
+    this.t = this.t.filter((k) => now - k.seen < keep);
     const seen = raw.map((h) => {
       const P = h.pts.map((p) => ({ x: p.x * aspect, y: p.y }));
       return { h, P, C: palmOf(P), S: sizeOf(P) };
@@ -122,7 +145,7 @@ export class HandTracks {
     for (const p of pairs) if (!p.k.now && !p.s.k) { p.k.now = p.s; p.s.k = p.k; }
     for (const s of seen) if (!s.k) {
       const k = { id: this.next++, born: now, frames: 0, vote: 0, seen: now - 16, side: s.h.side, ext: null, count: -1, raw: -1, rawAt: now, curl: -1, now: s,
-        fx: new Euro(2.2, 14), fy: new Euro(2.2, 14), fs: new Euro(1.4, 9), pts: Array.from({ length: 42 }, () => new Euro(3, 18)) };
+        fx: new Euro(3.5, 22), fy: new Euro(3.5, 22), fs: new Euro(1.8, 12), pts: Array.from({ length: 42 }, () => new Euro(3, 18)) };
       s.k = k;
       this.t.push(k);
     }
@@ -133,7 +156,8 @@ export class HandTracks {
       if (!s) continue;
       out.push(this.step(k, s, aspect, now));
     }
-    return out.filter((o) => o.frames >= 2).sort((a, b) => a.id - b.id);   // (one single picture is no hand yet)
+    // (a picture or two are no hand yet: a face looks like one now and then)
+    return out.filter((o) => o.frames >= 3 || (o.frames === 2 && o.age > 60)).sort((a, b) => a.id - b.id);
   }
 
   step(k, { h, P, C, S }, aspect, now) {
@@ -145,10 +169,12 @@ export class HandTracks {
     k.vote = k.vote * Math.exp(-dt / 0.5) + (h.side === 'R' ? 1 : -1) * (h.score || 0.5) * dt;
     if (k.vote > 0.03) k.side = 'R'; else if (k.vote < -0.03) k.side = 'L';
     // its fingers
-    const m = measure(P, h.world || P);
-    k.ext = stretched(m, k.ext);
-    const fist = fistOf(m), raw = countOf(k.ext);
-    const curl = m.reach.reduce((a, r) => a + clamp01((1.4 - r) / 0.6) / 4, 0);
+    // (a sure picture counts at once, a doubtful one needs a second that says the same)
+    const m = sure(P, h.world || P), g = 1 - Math.exp(-dt / DOUBT);
+    k.sure = k.sure ? k.sure.map((v, i) => v + (m[i] - v) * g) : m;
+    k.ext = stretched(k.sure, k.ext);
+    const fist = fistOf(k.sure), raw = countOf(k.ext);
+    const curl = m.reduce((a, v, i) => a + (i ? 1 / (1 + Math.exp(v)) / 4 : 0), 0);
     const speed = k.curl < 0 ? 0 : Math.abs(curl - k.curl) / dt;
     k.curl = curl;
     if (k.count < 0) k.count = raw;
@@ -159,6 +185,6 @@ export class HandTracks {
     const c = { x: k.fx.run(C.x, dt), y: k.fy.run(C.y, dt) };
     const size = Math.exp(k.fs.run(Math.log(S), dt));
     const pts = h.pts.map((p, i) => ({ x: k.pts[i * 2].run(p.x, dt), y: k.pts[i * 2 + 1].run(p.y, dt), z: 0 }));
-    return { id: k.id, frames: k.frames, pts, side: k.side, f: { side: k.side, ...place(c, size, aspect), fist, fingers: k.count, ext: [...k.ext], spread: spreadOf(P) } };
+    return { id: k.id, frames: k.frames, age: now - k.born, pts, side: k.side, f: { side: k.side, ...place(c, size, aspect), fist, fingers: k.count, ext: [...k.ext], spread: spreadOf(P) } };
   }
 }
