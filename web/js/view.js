@@ -10,7 +10,7 @@
 //    finds. Now a hand that lies low and still is left alone for a moment, for a look above it: a raised hand plays.
 // The numbers: x, y and the square's side in units of the picture's height (y 0 .. 1, x 0 .. aspect).
 
-export const SIDE = 448;             // the square's points a side, for the tracker
+export const SIDE = 448;             // the square's points a side, for the tracker (always the same: a new size is a wait for the graphics chip)
 const ROOM = 4.4;                    // the square: this many palms wide
 const AHEAD = 0.75;                  // how much of the hand's speed counts (all of it overshoots when the hand turns back)
 const GLIDE = 0.12, ZOOM = 0.04;     // palms, and part of its size, the square drifts a picture to have the hand in the middle
@@ -31,7 +31,9 @@ export class View {
     this.peek = null;        // a look above it: { hand, sq, n }
     this.peeks = 0;
     this.peekAt = -1e9;
-    this.light = 1;          // how much brighter
+    this.light = 1;          // how much brighter it should be, by its brightness
+    this.gain = 1;           // how much brighter it is made: what the hand was found with
+    this.ref = 0;            // the hand's brightness then
     this.lum = 128;
   }
 
@@ -42,7 +44,7 @@ export class View {
     if (h && !this.peek && this.rest >= 0 && now - this.rest > REST_MS && now - this.peekAt > (this.peeks < 8 ? PEEK_MS : 2 * PEEK_MS) && h.y - 1.4 * h.size > 0.35)
       this.peek = { hand: h, sq: this.sq, n: 0, got: 0, floor: h.y - 1.4 * h.size };
     const k = this.peek;
-    if (k && !k.got) q = { ...this.wide(aspect, k.n < 2 ? 0 : 2 * this.peeks++ + 1), gain: this.light, floor: k.floor };
+    if (k && !k.got) q = { ...this.wide(aspect, k.n < 2 ? 0 : 2 * this.peeks++ + 1), gain: this.gain, floor: k.floor };
     else if (h) {
       const dt = Math.min(0.1, (now - h.at) / 1000), v = Math.hypot(h.vx, h.vy) / h.size, far = v * dt * AHEAD;
       // (a hand that stands still: so does the square, or its small steps would show in the points)
@@ -56,7 +58,7 @@ export class View {
       const side = Math.max(0.35, Math.min(Math.max(1, aspect) * 1.1, h.size * ROOM));
       const z = side / q.side;
       if (z < 0.86 || z > 1.16) q.side *= z < 1 ? 1 - ZOOM : 1 + ZOOM;
-      q.gain = this.light;
+      q.gain = this.gain;
     } else {
       // the search: the whole picture and thirds of it in turn (first where the hand was lost), some made brighter
       const i = this.n++;
@@ -64,12 +66,19 @@ export class View {
       else q = this.wide(aspect, i);
       // (a raised hand before one that lies on the desk)
       if (this.lost ? now - this.lost.at < 2 * BACK_MS : i < 2) q.floor = Math.max(0.75, this.lost ? this.lost.sq.y + 2.2 * this.lost.size : 0);
-      // (never a bright picture made brighter still: a washed out face looks like a hand)
-      q.gain = (i >> 1) % 2 && this.lum < 110 ? Math.max(this.light, Math.min(1.8, 170 / this.lum)) : this.light;
+      q.gain = this.tries(i);
     }
     q.blur = q.gain > 1.2 ? 1.2 : 0;
     this.sq = q;
     return q;
+  }
+
+  // searching in the dark: brighter, as it is and half way in turn (what helps one camera spoils another's colours).
+  // Never a bright picture made brighter still: a washed out face looks like a hand
+  tries(i) {
+    const turn = (i >> 1) % 3, l = this.light;
+    if (l > 1) return turn === 0 ? l : turn === 1 ? 1 : Math.sqrt(l);
+    return turn === 1 && this.lum < 110 ? Math.min(1.8, 170 / this.lum) : 1;
   }
 
   wide(aspect, i) {
@@ -110,6 +119,7 @@ export class View {
       vx = h.vx * 0.25 + ((p.x - h.x) / dt) * 0.75;
       vy = h.vy * 0.25 + ((p.y - h.y) / dt) * 0.75;
     }
+    if (!h) { this.gain = this.sq.gain; this.ref = 0; }
     this.hand = { x: p.x, y: p.y, size: p.size, vx, vy, at: now };
     const lying = this.rest >= 0;   // (once it lies there, a tremble does not count)
     if (p.y > LOW - (lying ? 0.05 : 0) && Math.hypot(vx, vy) < STILL * p.size * (lying ? 2 : 1)) this.rest = this.rest < 0 ? now : this.rest;
@@ -118,9 +128,12 @@ export class View {
 
   // the brightness measured in the hand (or, searching, in the middle of the picture), 0..255
   lit(lum) {
-    this.lum = lum;
-    if (lum < DARK || (this.light > 1 && lum < LIT)) this.light = Math.min(5, GOAL / Math.max(8, lum));
-    else this.light = 1;
+    this.lum = lum = Math.max(1, lum);
+    this.light = lum < DARK || (this.light > 1 && lum < LIT) ? Math.min(3, GOAL / lum) : 1;
+    if (!this.hand) return;
+    // (a hand that is seen well keeps what it was found with, until its light has really changed)
+    if (!this.ref) this.ref = lum;
+    else if (lum > this.ref * 1.7 || lum < this.ref / 1.7) { this.gain = this.light; this.ref = lum; }
   }
   // where to measure it: { x, y, side }
   meter(aspect) {
@@ -131,6 +144,7 @@ export class View {
 
 // ---- the square, cut out of the camera's picture (a VideoFrame or the <video>) on a canvas for the tracker
 const METER_MS = 300, DOTS = 12;
+const even = (v) => Math.round(v / 2) * 2;
 export class Eye {
   constructor() {
     this.view = new View();
@@ -144,6 +158,7 @@ export class Eye {
     this.big = make(SIDE, { alpha: false });
     this.dots = make(DOTS, { alpha: false, willReadFrequently: true });
     this.metered = -1e9;
+    this.noRead = false;       // this camera's pictures cannot be read directly
   }
   reset() { this.view.reset(); }
   size(n) {
@@ -170,7 +185,7 @@ export class Eye {
   // points (0..1). Two hands go two ways: then the whole picture, only made brighter when they are dark.
   look(pic, w, h, now, detect, two = false) {
     const aspect = w / h, v = this.view;
-    const q = two ? { x: aspect / 2, y: 0.5, side: Math.max(1, aspect), gain: v.light, blur: 1 } : v.next(aspect, now);
+    const q = two ? { x: aspect / 2, y: 0.5, side: Math.max(1, aspect), gain: v.light > 1 ? v.tries(v.n) : 1, blur: 1 } : v.next(aspect, now);
     let r, landmarks;
     if (two && q.gain < 1.02) {
       r = detect(pic);
@@ -183,7 +198,7 @@ export class Eye {
     }
     const L = landmarks[0];
     let away = false;   // (this picture was a look somewhere else)
-    if (two) v.hand = null;
+    if (two) { v.hand = null; if (!L) v.n++; }   // (seen: it stays with this brightness)
     else if (L) {
       const C = { x: 0, y: 0 };
       for (const i of [0, 5, 9, 13, 17]) { C.x += (L[i].x * aspect) / 5; C.y += L[i].y / 5; }
@@ -192,12 +207,37 @@ export class Eye {
     } else away = v.saw(null, now);
     if (now - this.metered > METER_MS) {
       this.metered = now;
-      this.cut(this.dots, pic, w, h, v.meter(aspect), '');
-      const px = this.dots.g.getImageData(0, 0, DOTS, DOTS).data, l = [];
-      for (let i = 0; i < px.length; i += 4) l.push(0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]);
-      v.lit(l.sort((a, b) => a - b)[l.length >> 1]);
+      this.meter(pic, w, h, v.meter(aspect));
     }
     return { ...r, landmarks, away };
+  }
+
+  // how bright it is there: the middle one of the points. Read from the picture's own memory, on the
+  // side: asking the graphics chip for it would wait for all that the show has it draw
+  meter(pic, w, h, m) {
+    const say = (l) => { if (l.length) this.view.lit(l.sort((a, b) => a - b)[l.length >> 1]); };
+    const f = pic.format || '';
+    if (!this.noRead && typeof pic.clone === 'function' && /^(I4|NV12|RGB|BGR)/.test(f) && !pic.rotation && pic.visibleRect?.width === w) {
+      const s = Math.max(16, Math.min(even(m.side * h), w & ~1, h & ~1));
+      const x = pic.visibleRect.x + Math.max(0, Math.min((w - s) & ~1, even((m.x - m.side / 2) * h))), y = pic.visibleRect.y + Math.max(0, Math.min((h - s) & ~1, even((m.y - m.side / 2) * h)));
+      const rect = { x, y, width: s, height: s }, c = pic.clone();
+      const rgb = f[0] !== 'I' && f[0] !== 'N', by = Math.max(1, Math.floor(s / DOTS));
+      let buf;
+      try { buf = new Uint8Array(c.allocationSize({ rect })); } catch { c.close(); this.noRead = true; return; }
+      c.copyTo(buf, { rect }).then(([p]) => {
+        const l = [];
+        for (let j = by >> 1; j < s; j += by) for (let i = by >> 1; i < s; i += by) {
+          const o = p.offset + j * p.stride + i * (rgb ? 4 : 1);
+          l.push(rgb ? (buf[o] + 2 * buf[o + 1] + buf[o + 2]) / 4 : (buf[o] - 16) * 1.16);
+        }
+        say(l);
+      }, () => { this.noRead = true; }).finally(() => c.close());
+      return;
+    }
+    this.cut(this.dots, pic, w, h, m, '');
+    const px = this.dots.g.getImageData(0, 0, DOTS, DOTS).data, l = [];
+    for (let i = 0; i < px.length; i += 4) l.push((px[i] + 2 * px[i + 1] + px[i + 2]) / 4);
+    say(l);
   }
 }
 

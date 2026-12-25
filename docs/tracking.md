@@ -29,16 +29,23 @@ Hand lost / fingers right:
 | | before (2.1) | now |
 |---|---|---|
 | still | 0 % / 99.7 % | 0 % / 100 % |
-| three palms in 0.2 s, 30 pictures a second | 4.1 % / 95.7 % | 0 % / 99.6 % |
-| three palms in 0.3 s, blurred | 7.9 % / 89.2 % | 3.9 % / 93.3 % |
-| dark and noisy | 83.3 % / 16.7 % | 0 % / 100 % |
-| dark, moving | 60.5 % / 39.0 % | 2.4 % / 97.4 % |
-| far away | 44.9 % / 51.6 % | 9.5 % / 81.0 % |
+| three palms in 0.2 s, 30 pictures a second | 4.1 % / 95.7 % | 0.4 % / 98.1 % |
+| three palms in 0.3 s, blurred | 7.9 % / 89.2 % | 4.0 % / 93.2 % |
+| dark and noisy | 83.3 % / 16.7 % | 0.3 % / 98.8 % |
+| dark, moving | 60.5 % / 39.0 % | 4.4 % / 95.2 % |
+| far away | 44.9 % / 51.6 % | 10.2 % / 79.4 % |
 
 One hand rests at the bottom of the picture, a second or two later another is raised and moves (14 pairs): before, the
 resting one was kept every time; now the raised one plays in 12 of 14, after about half a second.
 
-The points of a still hand tremble by 0.20 % of a palm (0.33 % before).
+The points of a still hand tremble by 0.25 % of a palm (0.33 % before).
+
+## Two things learned
+
+- Nothing in the tracking may ask the graphics chip for pixels (`getImageData`), and the square has one size: each is a
+  wait for all that the show draws. The brightness is read from the camera picture's own memory.
+- Brighter is not always better: the search tries a dark picture brighter, as it is and half way, and stays with what
+  found the hand. `tests/modes.py` runs one and two hands, on the thread and on the page, light and dark.
 
 ## The sound
 

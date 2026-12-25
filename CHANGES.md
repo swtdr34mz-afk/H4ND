@@ -4,7 +4,7 @@
 - **Finger counting learned from 6300 real hands:** half as many wrong counts. The thumb of an open hand is seen now (every tenth was missed), a hand seen from the back or turned to the side reads right far more often.
 - **Your other hand no longer takes over:** a hand resting on the mouse or the keys used to keep the tracker, and the raised one did nothing. Now the raised hand plays.
 - **The tracker goes along with your hand:** it looks where the hand is going, not where it was, so quick moves stay on your hand.
-- **Dark rooms:** a dark hand is made brighter before it is tracked. In my test with a dark, noisy picture the old version lost the hand most of the time, this one never.
+- **Dark rooms:** a dark hand is made brighter before it is tracked. In my test with a dark, noisy picture the old version lost the hand most of the time, this one hardly ever.
 - **Further away:** hands that were too small to be found are found now.
 - **Smoother sound:** filter, volume and CCs move in an even line between two camera pictures instead of 30 small steps a second, and follow slow moves more closely.
 

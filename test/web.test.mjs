@@ -163,10 +163,22 @@ const asRaw = (h, side = h.side === 'Left' ? 'R' : 'L') => ({ pts: P3(h.lm).map(
     if (raised) ok(took > 0 && took < 900 && u.hand.y < 0.5, `a raised hand plays instead of the one on the desk, after ${took} ms`);
     else ok(u.hand && u.hand.y > 0.8 && longest <= 3, 'alone, a low hand keeps playing');
   }
-  // brightness
-  v.lit(35); ok(v.light === 3, 'a dark hand is made brighter');
-  v.lit(80); ok(v.light > 1, '... and stays so until it is light enough by itself');
-  v.lit(140); ok(v.light === 1, 'a light one is left alone');
+  // brightness: searched with more light, as it is, and half way; found, it stays with what found it
+  {
+    const d = new View(), gains = new Set();
+    let s = 0;
+    d.lit(35);
+    for (let i = 0; i < 12; i++) { gains.add(d.next(A, (s += 33)).gain.toFixed(2)); d.saw(null, s); }
+    ok(gains.has('3.00') && gains.has('1.00') && gains.has('1.73'), 'a dark picture: brighter, as it is, half way');
+    while (d.next(A, (s += 33)).gain !== 1) d.saw(null, s);
+    const p = { x: 0.9, y: 0.5, size: 0.2 };
+    d.saw(p, s); d.lit(33); d.next(A, (s += 33)); d.saw(p, s); d.lit(40);
+    ok(d.next(A, (s += 33)).gain === 1, 'found as it is: left as it is');
+    d.saw(p, s); d.lit(12);
+    ok(d.next(A, (s += 33)).gain === 3, 'the light goes out: made brighter');
+    d.saw(p, s); d.lit(140);
+    ok(d.next(A, (s += 33)).gain === 1, 'the light is back');
+  }
   // the camera's clock: even pictures, uneven arrivals
   const c = new CamClock();
   let last = 0, worst = 0;
