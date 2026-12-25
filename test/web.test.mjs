@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 // known moments), the scale's rails.   node test/web.test.mjs
 import { Mapper, DEFAULTS, chordName, toBytes, cleanParams, SCALES, FIST_ON as FIST_ON_CHECK } from '../web/js/mapper.js';
 import { handFeatures, HandTracks, SETTLE_MS, sizeOf } from '../web/js/features.js';
+import { View, CamClock } from '../web/js/view.js';
 import { demoHands, handPoints } from '../web/js/demo.js';
 
 let fails = 0, n = 0;
@@ -106,6 +107,74 @@ const asRaw = (h, side = h.side === 'Left' ? 'R' : 'L') => ({ pts: P3(h.lm).map(
   ok(sd < 0.045, `real hands: opening and closing moves the distance by ${(sd * 100).toFixed(1)} %`);
 }
 
+// ---- 240 hands more, counted by people: webcams (HandsDataset) and 200 students (Sign-Language-Digits-Dataset), both
+// Apache 2.0; only their points are here. A pointed, a turned, a dark one among them: a few stay hard.
+{
+  const many = JSON.parse(readFileSync(new URL('./many-hands.json', import.meta.url)));
+  let right = 0, fists = 0, wantFists = 0, wrongFists = 0, thumbs = 0, fives = 0;
+  for (const h of many) {
+    const f = handFeatures(P3(h.lm), h.a, 'R', P3(h.w));
+    right += f.fingers === h.n;
+    if (h.n === 0) { wantFists++; fists += f.fist >= FIST_ON_CHECK; } else wrongFists += f.fist >= FIST_ON_CHECK;
+    if (h.n === 5) { fives++; thumbs += f.ext[0]; }
+  }
+  if (process.argv.includes('-v')) console.log(`many hands: ${right} of ${many.length}, thumbs ${thumbs} of ${fives}, fists ${fists} of ${wantFists}, wrong fists ${wrongFists}`);
+  ok(right >= many.length * 0.965, `240 hands: fingers right in ${right}`);
+  ok(thumbs >= fives - 1, `240 hands: the thumb of an open hand seen in ${thumbs} of ${fives}`);
+  ok(fists >= wantFists - 1 && wrongFists <= 2, `240 hands: ${fists} of ${wantFists} fists, ${wrongFists} wrong ones`);
+}
+
+// ---- the square that goes along with the hand
+{
+  const A = 16 / 9, fps = 30;
+  const run = (at, n, v = new View(), t = 0) => { let worst = 0, sq; const seen = []; for (let i = 0; i < n; i++) { t += 1000 / fps; const p = at(t / 1000), was = v.hand, wq = v.sq; sq = v.next(A, t); if (was && p) worst = Math.max(worst, Math.hypot((p.x - sq.x) - (was.x - wq.x), (p.y - sq.y) - (was.y - wq.y)) / p.size); seen.push({ ...sq }); v.saw(p, t); } return { v, t, sq, worst, seen }; };
+  const still = run(() => ({ x: 0.9, y: 0.5, size: 0.2 }), 60);
+  ok(Math.abs(still.sq.x - 0.9) < 0.08 && still.sq.side < 1.05 && still.sq.side > 0.7, 'the square closes in on the hand');
+  const w0 = still.seen[45], w1 = still.seen[59];
+  ok(w0.x === w1.x && w0.y === w1.y && w0.side === w1.side, 'a still hand: the square rests');
+  // up and down half the picture in 0.3 s: how far the hand jumps in the square, against in the picture
+  const mj = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * u * (10 - 15 * u + 6 * u * u); };
+  const y = (s) => { const u = s % 1.1; return 0.75 - 0.5 * (u < 0.55 ? mj(u / 0.3) : 1 - mj((u - 0.55) / 0.3)); };
+  const quick = run((s) => ({ x: 0.9, y: y(s), size: 0.2 }), 90);
+  ok(quick.worst < 0.42, `a quick hand jumps ${quick.worst.toFixed(2)} palms in the square (in the picture: 0.52)`);
+  // lost: it looks where the hand was, then everywhere
+  const v = quick.v;
+  let t = quick.t;
+  v.saw(null, t);
+  const back = v.next(A, (t += 33));
+  ok(Math.abs(back.x - 0.9) < 0.3 && back.side < 1.2, 'a lost hand: first where it was');
+  const all = new Set();
+  for (let i = 0; i < 30; i++) { v.saw(null, t); const q = v.next(A, (t += 33)); all.add(q.side.toFixed(2) + '@' + q.x.toFixed(2)); }
+  ok(all.has('1.78@0.89') && all.has('1.00@0.50') && all.has('1.00@1.28') && all.has('1.00@0.89'), 'then in the whole picture and its thirds');
+  // a hand lies on the desk, another is raised: the raised one plays, soon; alone, the lying one is kept
+  for (const raised of [false, true]) {
+    const u = new View(), low = { x: 0.5, y: 0.82, size: 0.15 }, up = { x: 1.2, y: 0.4, size: 0.2 };
+    let s = 0, on = null, flush = false, quiet = 0, longest = 0, took = -1;
+    for (let i = 0; i < 150; i++) {
+      const q = u.next(A, (s += 33)), sees = (h) => Math.abs(h.x - q.x) < q.side / 2 && Math.abs(h.y - q.y) < q.side / 2 && h.y < (q.floor || 1);
+      // (like the tracker: it holds on to its hand; gone, it says so once, then finds the first it sees)
+      let p = on && sees(on) && !flush ? on : null;
+      if (!p && !on) p = [low, raised && i > 60 ? up : null].find((h) => h && sees(h)) || null;
+      on = p;
+      quiet = u.saw(p, s) ? quiet + 1 : 0;
+      longest = Math.max(longest, quiet);
+      if (took < 0 && !quiet && p === up) took = (i - 60) * 33;
+    }
+    if (raised) ok(took > 0 && took < 900 && u.hand.y < 0.5, `a raised hand plays instead of the one on the desk, after ${took} ms`);
+    else ok(u.hand && u.hand.y > 0.8 && longest <= 3, 'alone, a low hand keeps playing');
+  }
+  // brightness
+  v.lit(35); ok(v.light === 3, 'a dark hand is made brighter');
+  v.lit(80); ok(v.light > 1, '... and stays so until it is light enough by itself');
+  v.lit(140); ok(v.light === 1, 'a light one is left alone');
+  // the camera's clock: even pictures, uneven arrivals
+  const c = new CamClock();
+  let last = 0, worst = 0;
+  for (let i = 0; i < 200; i++) { const p = c.at(5e6 + i * 33333, 1000 + i * 33.333 + (i % 7 === 3 ? 18 : i % 5)); if (i > 20) worst = Math.max(worst, Math.abs(p - last - 33.333)); last = p; }
+  ok(worst < 1, `the camera's clock is even (${worst.toFixed(2)} ms)`);
+  ok(Math.abs(c.at(null, 9000) - 9000) < 1 && c.at(1e6, 9010) > 9000, 'no stamp or another camera: the clock goes on');
+}
+
 // ---- the hands from picture to picture
 {
   const V = asRaw(REAL.find((h) => h.name === 'g05')), one = asRaw(REAL.find((h) => h.name === 'nocurl')), fist = asRaw(REAL.find((h) => h.name === 'g18'));
@@ -149,6 +218,7 @@ const asRaw = (h, side = h.side === 'Left' ? 'R' : 'L') => ({ pts: P3(h.lm).map(
     const T2 = new HandTracks(), m2 = new Mapper(DEFAULTS);
     let y = 0.8, lag = 0;
     for (t = 0; y > 0.35;) { t += dt; y -= 0.5 * dt / 1000; [o] = T2.update([at(V, 0.5, y)], A, t); if (o) { m2.update({ hands: [o.f] }, t); lag = ((0.88 - y) / 0.62 - m2.cc.h.s) * 0.62 / 0.5 * 1000; } }
+    if (process.argv.includes('-v')) console.log(`${fps} fps: down ${Math.round(down)} up ${Math.round(up)} lag ${Math.round(lag)}`);
     ok(lag < 45, `${fps} fps: the filter trails a moving hand by ${Math.round(lag)} ms`);
     // a still hand with the tracker's jitter (+-0.2 % of the picture): the CC rests
     const T3 = new HandTracks(), m3 = new Mapper(DEFAULTS);

@@ -88,7 +88,7 @@ struct Events {
     }
 };
 
-constexpr double LOST_MS = 300.0, FIST_ON_MS = 50.0, FEWER_MS = 0.0, FIST_ON = 0.7, FIST_OFF = 0.45, MIN_GAP_MS = 4.0;
+constexpr double LOST_MS = 300.0, FIST_ON_MS = 50.0, FEWER_MS = 0.0, FIST_ON = 0.7, FIST_OFF = 0.45, MIN_GAP_MS = 4.0, GAP_MS = 33.0;
 
 inline double clamp01(double v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
@@ -195,6 +195,8 @@ public:
         lastSeen = -1e9;
         lastSeen2 = -1e9;
         lastT = -1;
+        gap = GAP_MS;
+        frameT = -1;
         for (auto &c : cc)
             c = {};
         values = {};
@@ -230,6 +232,9 @@ public:
         const double dt = lastT < 0 ? 0 : std::max(0.0, t - lastT);
         lastT = t;
         if (frame) {
+            if (frameT >= 0 && t - frameT < 200)
+                gap += (t - frameT - gap) * 0.2;
+            frameT = t;
             int a, b;
             pick(*frame, a, b);
             if (a >= 0) {
@@ -265,17 +270,32 @@ public:
         }
         const bool fr = frozen();
 
-        /* the CCs */
+        /* the CCs. From one picture to the next in an even line (a jump and a wait for each would be heard as steps),
+         * then softened: together as late as SMOOTH says */
+        const double way = std::min(gap, 2.0 * p.smooth), soft = std::max(4.0, p.smooth - way / 2);
         auto out = [&](int key, int on, int num, bool has, double target, int lo, int hi, int inv) {
             if (!on)
                 return;
             Cc &c = cc[(size_t)key];
             if (has) {
                 const double v = clamp01(inv ? 1 - target : target);
-                if (c.s < 0 || p.smooth <= 0)
-                    c.s = v;
-                else
-                    c.s += (v - c.s) * (1 - std::exp(-dt / p.smooth));
+                if (c.s < 0 || p.smooth <= 0) {
+                    c.s = c.r = c.v = v;
+                    c.left = 0;
+                } else {
+                    if (v != c.v) {
+                        c.v = v;
+                        c.left = way;
+                    }
+                    if (c.left <= dt) {
+                        c.r = c.v;
+                        c.left = 0;
+                    } else {
+                        c.r += (c.v - c.r) * (dt / c.left);
+                        c.left -= dt;
+                    }
+                    c.s += (c.r - c.s) * (1 - std::exp(-dt / soft));
+                }
             }
             if (c.s < 0 || fr)
                 return;
@@ -376,13 +396,13 @@ public:
 
 private:
     struct Cc {
-        double s = -1;
+        double s = -1, r = 0, v = 0, left = 0;
         int sent = -1;
         double at = -1e9;
     };
     std::array<Cc, 4> cc{};
     int shown = 0;
-    double fewerSince = -1, fistSince = -1, lastSeen = -1e9, lastSeen2 = -1e9, lastT = -1;
+    double fewerSince = -1, fistSince = -1, lastSeen = -1e9, lastSeen2 = -1e9, lastT = -1, gap = GAP_MS, frameT = -1;
     bool fist = false, latched = false;
     Hand main, second;
 };

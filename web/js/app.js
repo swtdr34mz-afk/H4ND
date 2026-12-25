@@ -550,7 +550,7 @@ function tick(now) {
 }
 
 // ---- the hands of one picture: they play at once, whether the page is drawn or not (behind the DAW it is not)
-let camSince = 0, rateAt = 0, slowSince = 0, slowSaid = false, drawnAt = 0, struck = false;
+let camSince = 0, rateAt = 0, slowSince = 0, slowSaid = false, darkSince = 0, darkSaid = false, drawnAt = 0, struck = false;
 function play(hands, aspect, now) {
   const frame = { hands: hands.map((h) => h.f) };
   const events = mapper.update(frame, now);
@@ -582,6 +582,12 @@ tracker.onHands = (m) => {
       slowSaid = true;
       toast(m.ms > 30 ? 'Tracking is slow on this computer: close other tabs' + (two ? ', or use ONE HAND (ADVANCED)' : '')
         : 'Your camera sends only ' + Math.round(m.fps) + ' pictures a second: more light on your hand makes it quicker', 7000);
+    }
+    const dark = m.hands.length > 0 && m.lum >= 0 && m.lum < 32;
+    darkSince = dark ? darkSince || now : 0;
+    if (dark && !darkSaid && now - darkSince > 3000) {
+      darkSaid = true;
+      toast('Your hand is very dark. It plays, but a lamp in front of you makes it quicker and more exact.', 7000);
     }
   }
 };

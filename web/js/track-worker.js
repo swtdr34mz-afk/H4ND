@@ -7,11 +7,13 @@
 // out: { type: 'ready', delegate } · { type: 'hands', hands, aspect, at, ms, fps } · { type: 'error', text }
 /* global self */
 let lib = null, landmarker = null, tracks = null, reader = null, run = 0, last = -1;
+let eye = null, clock = null;
 let swap = false, fps = 0, lastAt = 0, wantHands = 1, haveHands = 0;
 
 async function engine(m) {
-  const [mp, feat, conv] = await Promise.all([import(m.base + '/vision_bundle.mjs'), import('./features.js'), import('./tracker.js')]);
-  lib = { feat, conv };
+  const [mp, feat, conv, view] = await Promise.all([import(m.base + '/vision_bundle.mjs'), import('./features.js'), import('./tracker.js'), import('./view.js')]);
+  lib = { feat, conv, view };
+  eye = new view.Eye();
   tracks = new feat.HandTracks();
   const files = await mp.FilesetResolver.forVisionTasks(m.base + '/wasm');
   const make = (delegate) => mp.HandLandmarker.createFromOptions(files, conv.landmarkerOptions(m.model, delegate, wantHands, new OffscreenCanvas(1, 1)));
@@ -32,29 +34,35 @@ async function pump(readable, delegate = '') {
   if (reader) try { await reader.cancel(); } catch {}
   reader = readable.getReader();
   tracks.reset();
+  eye.reset();
+  clock = new lib.view.CamClock();
+  lastAt = 0;
   const mine = reader;
   for (;;) {
     let r;
     try { r = await mine.read(); } catch { break; }
     if (r.done || me !== run) { r.value?.close?.(); break; }
     const pic = r.value;
-    const at = performance.now();
+    const came = performance.now(), at = clock.at(pic.timestamp, came);
     try {
       if (haveHands !== wantHands) {
         haveHands = wantHands;
+        eye.reset();
         await landmarker.setOptions({ numHands: wantHands });
       }
       const w = pic.displayWidth, h = pic.displayHeight;
       const t = Math.max(last + 1, Math.round(at));
       last = t;
-      const raw = lib.conv.toHands(landmarker.detectForVideo(pic, t), swap);
+      const seen = eye.look(pic, w, h, at, (c) => landmarker.detectForVideo(c, t), haveHands > 1);
       // (ready only now: the first picture shows whether this computer's graphics really work on a thread)
       if (delegate) { self.postMessage({ type: 'ready', delegate }); delegate = ''; }
-      const hands = tracks.update(raw, w / h, at);
       const gap = at - lastAt;
       lastAt = at;
       if (gap > 0 && gap < 500) fps = fps ? fps * 0.92 + 0.08 * (1000 / gap) : 1000 / gap;
-      self.postMessage({ type: 'hands', hands, aspect: w / h, at: performance.timeOrigin + at, ms: performance.now() - at, fps });
+      if (seen.away) continue;   // (a look above a resting hand: this picture says nothing)
+      const raw = lib.conv.toHands(seen, swap);
+      const hands = tracks.update(raw, w / h, at);
+      self.postMessage({ type: 'hands', hands, aspect: w / h, at: performance.timeOrigin + at, ms: performance.now() - came, fps, lum: eye.view.lum });
     } catch (e) {
       self.postMessage({ type: 'error', text: String((e && e.message) || e) });
       break;

@@ -78,6 +78,7 @@ export const FIST_ON_MS = 50;      // a fist held this long counts
 export const FEWER_MS = 0;         // (the app settles the finger count itself: features.js, HandTracks)
 export const FIST_ON = 0.7, FIST_OFF = 0.45;
 const MIN_GAP_MS = 4;              // a CC at most every 4 ms
+const GAP_MS = 33;                 // from one picture to the next, until it is measured
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
@@ -134,7 +135,9 @@ export class Mapper {
     this.lastSeen = -1e9;
     this.lastSeen2 = -1e9;
     this.lastT = -1;
-    this.cc = {};              // per output: { s: smoothed 0..1, sent: value or -1, at: ms }
+    this.gap = GAP_MS;         // ms from picture to picture, measured
+    this.frameT = -1;
+    this.cc = {};              // per output: { s: smoothed 0..1, r / v / left: on the way to v, sent: value or -1, at: ms }
     this.values = { h: -1, d: -1, h2y: -1, h2x: -1 };   // the last sent values (for the displays)
     this.main = null;
     this.second = null;
@@ -162,6 +165,8 @@ export class Mapper {
     const dt = this.lastT < 0 ? 0 : Math.max(0, t - this.lastT);
     this.lastT = t;
     if (frame) {
+      if (this.frameT >= 0 && t - this.frameT < 200) this.gap += (t - this.frameT - this.gap) * 0.2;
+      this.frameT = t;
       const [a, b] = this.pick(frame);
       if (a) { this.main = a; this.lastSeen = t; }
       if (b) { this.second = b; this.lastSeen2 = t; }
@@ -184,15 +189,22 @@ export class Mapper {
     }
     const frozen = this.frozen;
 
-    // ---- the CCs
+    // ---- the CCs. From one picture to the next in an even line (the plugin runs many times between two pictures: a
+    // jump and a wait for each would be heard as steps), then softened: together as late as SMOOTH says
+    const way = Math.min(this.gap, 2 * p.smooth), soft = Math.max(4, p.smooth - way / 2);
     const out = (key, on, cc, target, lo, hi, inv) => {
       if (!on) return;
       let c = this.cc[key];
-      if (!c) c = this.cc[key] = { s: -1, sent: -1, at: -1e9 };
+      if (!c) c = this.cc[key] = { s: -1, r: 0, v: 0, left: 0, sent: -1, at: -1e9 };
       if (target !== null) {
         const v = clamp01(inv ? 1 - target : target);
-        if (c.s < 0 || p.smooth <= 0) c.s = v;
-        else c.s += (v - c.s) * (1 - Math.exp(-dt / p.smooth));
+        if (c.s < 0 || p.smooth <= 0) { c.s = c.r = c.v = v; c.left = 0; }
+        else {
+          if (v !== c.v) { c.v = v; c.left = way; }
+          if (c.left <= dt) { c.r = c.v; c.left = 0; }
+          else { c.r += (c.v - c.r) * (dt / c.left); c.left -= dt; }
+          c.s += (c.r - c.s) * (1 - Math.exp(-dt / soft));
+        }
       }
       if (c.s < 0 || frozen) return;
       const val = Math.round(lo + (hi - lo) * c.s);

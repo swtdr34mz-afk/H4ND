@@ -175,6 +175,8 @@ void FxProcessor::processBlock(juce::AudioBuffer<float> &buf, juce::MidiBuffer &
                 hand.here = true;
                 hand.pos = {{(float)h->y, (float)h->dist, (float)h->x}};
                 hand.fist = (float)h->fist;
+                const double e = fpsEma.load();
+                hand.gap = e > 1.0 ? (float)(1000.0 / e) : 33.0f;
                 handAt = at;
             } else if (t - handAt > 250.0)   /* (a picture or two without it: it is still there) */
                 hand.here = false;
