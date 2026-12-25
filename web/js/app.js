@@ -453,14 +453,16 @@ function spaceHand(f, now) {
   const r = su.space.step(f, now);
   $('suBar').style.width = r.k * 100 + '%';
   if (r.say) $('suNow').textContent = r.say;
-  if (r.calib) {
-    tracker.set({ calib: r.calib });
-    Object.assign(calib, r.calib);
-    save();
-    setup(3);
-  } else if (r.taken) spacePart();
+  if (r.calib) learned(r.calib);
+  else if (r.taken) spacePart();
 }
-$('suSkip').onclick = () => setup(3);
+function learned(c) {
+  tracker.set({ calib: c });   // (into calib too)
+  Object.assign(calib, c);
+  save();
+  setup(3);
+}
+$('suSkip').onclick = () => learned(su?.space ? su.space.calib() : {});   // (what was taken already counts)
 function setupClosed() { su = null; ready = true; save(); }
 
 const HOW = {

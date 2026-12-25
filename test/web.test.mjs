@@ -319,6 +319,12 @@ const asRaw = (h, side = h.side === 'Left' ? 'R' : 'L') => ({ pts: P3(h.lm).map(
   ok(y(0.3) === 1 && y(0.7) === 0 && Math.abs(y(0.5) - 0.5) < 0.02, 'the learned height is the whole range');
   Object.assign(calib, CALIB);
   ok(new Space().step(null, 0).k === 0, 'no hand, nothing taken');
+  // SKIP after far and near: those two count, the height stays as it was
+  const K = new Space();
+  ok(Object.keys(K.calib()).length === 0, 'SKIP at once changes nothing');
+  for (const size of [0.12, 0.3]) for (let i = 0; i < 80; i++) if (K.step({ fingers: 5, size, cy: 0.5, lean: 0 }, (t += 16)).taken) break;
+  const c = K.calib();
+  ok(c.far > 0.12 && c.near < 0.3 && !('high' in c) && !('low' in c), 'SKIP after near: far and near count');
 }
 
 // ---- the rails: every scale has places for its notes and the top root

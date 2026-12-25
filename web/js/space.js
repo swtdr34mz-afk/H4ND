@@ -51,9 +51,14 @@ export class Space {
   }
 
   // (a little inside what was shown, so all ends are easy to reach)
+  // What a SKIP leaves out is not in it: that stays as it was
   calib() {
-    const { far, near, up, down } = this.got, in_ = 0.03 * (down.y - up.y), lean = mid(this.leans);
-    return { far: far.size * 1.05, near: near.size * 0.95, high: Math.max(0.15, up.y + in_), low: Math.min(0.95, down.y - in_),
-      turn: Math.max(-LEAN_MOST, Math.min(LEAN_MOST, lean)) };
+    const { far, near, up, down } = this.got, c = {};
+    if (near) Object.assign(c, { far: far.size * 1.05, near: near.size * 0.95, turn: Math.max(-LEAN_MOST, Math.min(LEAN_MOST, mid(this.leans))) });
+    if (down) {
+      const in_ = 0.03 * (down.y - up.y);
+      Object.assign(c, { high: Math.max(0.15, up.y + in_), low: Math.min(0.95, down.y - in_) });
+    }
+    return c;
   }
 }
