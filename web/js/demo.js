@@ -171,6 +171,6 @@ export const CHAPTERS = [
   [4, 'Distance = volume'],
   [8, 'Fingers = chord'],
   [11.5, 'Fist = freeze'],
-  [15.8, 'Turn = one more knob'],
-  [18.4, 'Pinch = and another'],
+  [15.8, 'Turn = resonance'],
+  [18.4, 'Pinch = mod wheel'],
 ];

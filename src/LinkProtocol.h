@@ -254,10 +254,11 @@ inline std::string encodeText(const std::string &s) { return encodeFrame(1, s); 
 
 /* ---------------------------------------------------------------- the hands' JSON
  * {"type":"frame","t":123,"aspect":1.78,"hands":[{"side":"L","x":..,"y":..,"dist":..,"fist":..,"fingers":3,
- *  "turn":..,"pinch":..,"lm":[x0,y0,x1,y1,...]}, ...]}   - a small parser for just this, which skips whatever else there is */
+ *  "turn":..,"pinch":..,"lm":[x0,y0,x1,y1,...]}, ...], "freeze":1}   - a small parser for just this, which skips whatever else there is */
 struct Parsed {
     Frame frame;
     float aspect = 16.0f / 9.0f;
+    bool freeze = false;            /* FREEZE was pressed in the app */
     std::array<std::array<float, 42>, 2> lm{};
     std::array<int, 2> lmCount{};   /* points (pairs) */
 };
@@ -387,6 +388,11 @@ inline bool parseFrame(const char *data, size_t n, Parsed &out)
             if (!j.num(v))
                 return false;
             out.aspect = (float)std::max(0.3, std::min(4.0, v));
+        } else if (k == "freeze") {
+            double v;
+            if (!j.num(v))
+                return false;
+            out.freeze = v > 0.5;
         } else if (k == "hands") {
             if (!j.eat('['))
                 return false;

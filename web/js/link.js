@@ -5,8 +5,10 @@
 export const PORTS = [47861, 47862, 47863, 47864, 47865, 47866, 47867, 47868];
 
 // the hands of one picture as the plugins read them (src/LinkProtocol.h)
-export const frameOf = (hands, t, aspect) => JSON.stringify({
+// freeze: FREEZE was pressed in the app (a fist the plugins see themselves, each has its own rule for it)
+export const frameOf = (hands, t, aspect, freeze = false) => JSON.stringify({
   type: 'frame',
+  ...(freeze ? { freeze: 1 } : {}),
   t: Math.round(t),
   aspect: +aspect.toFixed(4),
   hands: hands.map((h) => ({
@@ -90,10 +92,10 @@ export class Link {
   }
 
   // the hands of one picture: features (and the points, so the plugin can draw them)
-  send(hands, t, aspect = 16 / 9) {
+  send(hands, t, aspect = 16 / 9, freeze = false) {
     const open = this.linked;
     if (!open.length) return;
-    const msg = frameOf(hands, t, aspect);
+    const msg = frameOf(hands, t, aspect, freeze);
     for (const s of open) if (s.ws.bufferedAmount < 65536) s.ws.send(msg);
   }
 }

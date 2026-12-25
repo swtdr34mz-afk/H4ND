@@ -135,6 +135,7 @@ void FxProcessor::receive(const char *data, size_t n)
     if (!link::parseFrame(data, n, s.p))
         return;
     s.at = juce::Time::getMillisecondCounterHiRes();
+    appFreeze = s.p.freeze ? s.at : -1e9;
     double gap;
     {
         const juce::SpinLock::ScopedLockType sl(inLock);
@@ -164,8 +165,9 @@ void FxProcessor::processBlock(juce::AudioBuffer<float> &buf, juce::MidiBuffer &
         return;
     if (engineReset.exchange(false))
         engine.reset();
-    const FxParams p = read();
+    FxParams p = read();
     const double t = juce::Time::getMillisecondCounterHiRes();
+    p.freezeBtn |= t - appFreeze.load() < 600.0;
     /* the newest hand (never waiting for the link's thread) */
     if (inLock.tryEnter()) {
         const double at = inbox.at;

@@ -55,6 +55,18 @@ static int selftest()
     check(p.frozen.load(), "a fist freezes");
     play(p, 30, hand(1.0, 1.0, 0.0));
     check(!p.frozen.load(), "an open hand lets go");
+    {
+        /* FREEZE pressed in the app: it reaches the plugin, and goes when the app says so - or is gone */
+        const auto on = hand(1.0, 1.0, 0.0), fz = "{\"freeze\":1," + on.substr(1);
+        play(p, 10, fz);
+        check(p.frozen.load(), "FREEZE in the app freezes the track");
+        play(p, 10, on);
+        check(!p.frozen.load(), "... and lets go");
+        play(p, 10, fz);
+        juce::Thread::sleep(650);
+        play(p, 4, "");
+        check(!p.frozen.load(), "... also when the app is closed");
+    }
     juce::Thread::sleep(320);
     for (int i = 0; i < 6; ++i)
         play(p, 30, "");

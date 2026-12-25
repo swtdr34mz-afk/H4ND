@@ -40,7 +40,7 @@ static const swtd::TipText kFxTips[] = {
     {"OUTPUT", "The level after everything."},
     {"SENSOR", "Your hand as the H4ND app sees it, how it leans, and how near thumb and index finger are."},
     {"OPEN H4ND", "Opens the app with the camera in your browser (Chrome or Edge)."},
-    {"PRESET", "INIT and three examples to learn from, and your own."},
+    {"PRESET", "INIT and five examples to learn from, and your own."},
     {"SAVE", "Saves how your hand plays as a preset of yours."},
 };
 
@@ -128,6 +128,12 @@ struct Panel::Knob : Ctl {
     {
         setBounds((int)(cx - 46.0f), (int)(cy - 34.0f), 92, 88);
     }
+    /* (the window closed in the middle of a move) */
+    ~Knob() override
+    {
+        if (dragging)
+            swtd::gestureEnd(param);
+    }
     void paint(juce::Graphics &g) override
     {
         const float a = live ? 1.0f : 0.35f;
@@ -150,7 +156,7 @@ struct Panel::Knob : Ctl {
         dragging = true;
         from = v;
         y0 = e.getScreenY();
-        att->beginGesture();
+        swtd::gestureBegin(param);   /* (counted: a wheel still turning keeps it one move) */
     }
     void mouseDrag(const juce::MouseEvent &e) override
     {
@@ -160,7 +166,7 @@ struct Panel::Knob : Ctl {
     void mouseUp(const juce::MouseEvent &) override
     {
         if (dragging)
-            att->endGesture();
+            swtd::gestureEnd(param);
         dragging = false;
         repaint();
     }

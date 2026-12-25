@@ -219,7 +219,7 @@ export class Visuals {
           g.fillStyle = gr;
           g.fillRect(x0, 0, x1 - x0, h);
         }
-        g.fillStyle = r.on ? `hsla(${hue},100%,80%,0.95)` : 'rgba(150,210,230,0.32)';
+        g.fillStyle = r.on ? `hsla(${hue},100%,80%,0.95)` : 'rgba(170,220,236,0.62)';
         g.fillText(r.name, (x0 + x1) / 2, h - 12 * u);
         g.fillStyle = 'rgba(120,220,255,0.07)';
         g.fillRect(Math.round(x1), 0, Math.max(1, u), h);

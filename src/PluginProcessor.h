@@ -86,6 +86,7 @@ public:
     std::array<std::atomic<int>, 6> valueNow{};   /* height, distance, hand 2 y, hand 2 x, turn, pinch (-1: none yet) */
     std::array<std::atomic<int>, 5> notesNow{};
     std::atomic<int> notesCount{0}, degreeNow{-1};
+    std::atomic<double> appFreeze{-1e9};      /* when the app last said that its FREEZE is on (gone when the app is) */
     std::atomic<bool> frozenNow{false};
     std::atomic<int> midiOut{0};
     /* the MIDI monitor: the last messages sent (a ring the audio thread writes, the panel reads) */

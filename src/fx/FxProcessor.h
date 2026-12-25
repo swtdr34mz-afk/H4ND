@@ -68,6 +68,7 @@ public:
     juce::String trackName() const { const juce::ScopedLock sl(textLock); return track; }
     std::atomic<int> fps{0};
     std::array<std::atomic<float>, (size_t)h4nd::Dest::Count> now{};
+    std::atomic<double> appFreeze{-1e9};   /* when the app last said that its FREEZE is on (gone when the app is) */
     std::atomic<bool> frozen{false};
     std::atomic<float> presence{0.0f};
     std::atomic<float> uiScale{0.0f};   /* (0: never opened) */

@@ -125,6 +125,15 @@ struct Panel::Knob : juce::Component
         });
         att->sendInitialUpdate();
     }
+    /* (also when the window closes in the middle of a move) */
+    ~Knob() override { letGo(); }
+    bool held = false;
+    void letGo()
+    {
+        if (held)
+            swtd::gestureEnd(param);
+        held = false;
+    }
     float angle() const { return (value * 2.0f - 1.0f) * KNOB_ARC; }
     void paint(juce::Graphics &g) override
     {
@@ -145,7 +154,8 @@ struct Panel::Knob : juce::Component
         }
         dragStart = value;
         dragY = e.getScreenY();
-        att->beginGesture();
+        held = true;
+        swtd::gestureBegin(param);   /* (counted: a wheel still turning keeps it one move) */
         show();
     }
     void mouseDrag(const juce::MouseEvent &e) override
@@ -160,8 +170,8 @@ struct Panel::Knob : juce::Component
     }
     void mouseUp(const juce::MouseEvent &e) override
     {
-        if (!e.mods.isPopupMenu())
-            att->endGesture();
+        juce::ignoreUnused(e);
+        letGo();
     }
     void mouseDoubleClick(const juce::MouseEvent &e) override
     {
@@ -176,7 +186,8 @@ struct Panel::Knob : juce::Component
         const bool stepped = steps > 1 && steps < 200;
         float step = stepped ? 1.0f / (float)(steps - 1) : 0.02f;
         float v = juce::jlimit(0.0f, 1.0f, value + ((swtd::wheelSteps(this, w) * step)) * (stepped ? 1.0f : std::fabs(w.deltaY) * 5.0f));
-        att->setValueAsCompleteGesture(param->convertFrom0to1(v));
+        swtd::gestureTouch(this, param);
+        att->setValueAsPartOfGesture(param->convertFrom0to1(v));
         show();
     }
 };
@@ -490,7 +501,7 @@ struct Panel::Sensor : juce::Component
                     g.setGradientFill(juce::ColourGradient(C.withAlpha(0.0f), 0.0f, win.getY(), C.withAlpha(0.18f), 0.0f, win.getBottom(), false));
                     g.fillRect(juce::Rectangle<float>(x0, win.getY() + 3.0f, x1 - x0, win.getHeight() - 6.0f));
                 }
-                g.setColour(i == on ? C : C.withAlpha(0.35f));
+                g.setColour(i == on ? C : C.withAlpha(0.65f));
                 g.drawText(h4nd::noteNameOf(root + semi), juce::Rectangle<float>(x0, win.getBottom() - 20.0f, x1 - x0, 16.0f), juce::Justification::centred);
             }
         }
@@ -747,7 +758,7 @@ void Panel::build()
             else
                 ccMenu(ccId, l, juce::String("WHAT THE ") + title + " MOVES");
         };
-        l->wheel = [this, ccId](int d) { proc.setParam(ccId, juce::jlimit(0.0f, 127.0f, proc.value(ccId) + (float)d)); };
+        l->wheel = [this, l, ccId](int d) { swtd::gestureTouch(l, proc.param(ccId)); proc.setParam(ccId, juce::jlimit(0.0f, 127.0f, proc.value(ccId) + (float)d)); };
         lcds.push_back(l);
         toggle(on, 2, x0 + 192.0f, y0 + 62.0f, next())->label = juce::String(title) + " ON";
         knob(lo, x0 + 238.0f, y0 + 61.0f, 42.0f, dfui::KS_BLACK_POINTER, next())->label = loName;
@@ -808,7 +819,7 @@ void Panel::build()
                 proc.setParam("scale", (float)(r - 1));
         });
     };
-    scale->wheel = [this](int d) { proc.setParam("scale", (float)((((int)proc.value("scale") + d) % 10 + 10) % 10)); };
+    scale->wheel = [this, scale](int d) { swtd::gestureTouch(scale, proc.param("scale")); proc.setParam("scale", (float)((((int)proc.value("scale") + d) % 10 + 10) % 10)); };
     lcds.push_back(scale);
     knob("root", 1176.0f, 350.0f, 60.0f, dfui::KS_WHITE, next())->label = "KEY";
     knob("octave", 1282.0f, 350.0f, 44.0f, dfui::KS_ENCODER, next())->label = "OCTAVE";
@@ -884,7 +895,7 @@ void Panel::build()
             else
                 ccMenu(ccId, l, "WHAT HAND 2 MOVES");
         };
-        l->wheel = [this, ccId](int d) { proc.setParam(ccId, juce::jlimit(0.0f, 127.0f, proc.value(ccId) + (float)d)); };
+        l->wheel = [this, l, ccId](int d) { swtd::gestureTouch(l, proc.param(ccId)); proc.setParam(ccId, juce::jlimit(0.0f, 127.0f, proc.value(ccId) + (float)d)); };
         lcds.push_back(l);
     };
     h2lcd(682.0f, "h2yCC", 2, "HEIGHT");
@@ -903,7 +914,7 @@ void Panel::build()
         else
             channelMenu(ch);
     };
-    ch->wheel = [this](int d) { proc.setParam("channel", juce::jlimit(1.0f, 16.0f, proc.value("channel") + (float)d)); };
+    ch->wheel = [this, ch](int d) { swtd::gestureTouch(ch, proc.param("channel")); proc.setParam("channel", juce::jlimit(1.0f, 16.0f, proc.value("channel") + (float)d)); };
     lcds.push_back(ch);
     auto *out = add<Lcd>(juce::Rectangle<float>(1168.0f, 566.0f, 348.0f, 44.0f), next());
     out->label = "MIDI TO";
@@ -1159,13 +1170,13 @@ juce::Image Panel::makeBackground(juce::Rectangle<float> area, float sc)
         text(g, "HAND 2", 626.0f, 546.0f, 12.0f, P);
         text(g, "ON", 652.0f, 584.0f, 10.5f, PS, true, 40.0f, juce::Justification::centredLeft);
         text(g, "OFF", 652.0f, 616.0f, 10.5f, PS, true, 40.0f, juce::Justification::centredLeft);
-        text(g, "SEEN", 771.0f, 554.0f, 11.0f, P);
+        text(g, "SEEN", 771.0f, 546.0f, 12.0f, P);
         text(g, "LEFT", 742.0f, 622.0f, 9.5f, PS, true, 50.0f);
         text(g, "RIGHT", 800.0f, 622.0f, 9.5f, PS, true, 50.0f);
         text(g, "THE OTHER HAND: TWO MORE CCs", 636.0f, 832.0f, 9.5f, PS, true, 380.0f);
 
         /* OUTPUT */
-        text(g, "SMOOTH", 950.0f, 562.0f, 12.0f, P);
+        text(g, "SMOOTH", 950.0f, 552.0f, 12.0f, P);
         g.setColour(P.withAlpha(0.8f));
         ticks(950.0f, 622.0f, 44.0f);
         text(g, "0", 912.0f, 668.0f, 9.0f, PS, true, 20.0f);

@@ -89,7 +89,7 @@ async function openCamera(deviceId) {
   return st;
 }
 
-async function startCamera(deviceId) {
+async function startCamera(deviceId, thenSetup = false) {
   $('introErr').hidden = true;
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('This browser gives no camera to web pages. Try Chrome or Edge.');
@@ -106,7 +106,7 @@ async function startCamera(deviceId) {
     mode = 'cam';
     camSince = performance.now();
     begin();
-    if (!ready || q.has('setup')) setup(2);
+    if (thenSetup || !ready || q.has('setup')) setup(2);
     else toast('Show your hand', 2200);
     if (!tracker.thread) toast('This browser tracks only while its window is visible. Chrome and Edge go on behind your DAW.', 7000);
   } catch (e) {
@@ -363,6 +363,7 @@ function toggleDrawer(id) {
   const el = $(id);
   if (el) el.hidden = !el.hidden;
   $('mapBtn').classList.toggle('on', !$('map').hidden);
+  $('map').style.top = $('top').getBoundingClientRect().bottom + 8 + 'px';   // (the bar is higher with ADVANCED open)
 }
 document.querySelectorAll('[data-close]').forEach((b) => {
   b.onclick = () => {
@@ -426,7 +427,7 @@ $('handsBtn').onclick = () => { two = !two; tracker.set({ hands: two ? 2 : 1 });
 // ---------------------------------------------------------------- SET UP: 1 the camera, 2 your space, 3 where to
 let su = null;                    // { step, space: the four places (space.js) }
 let toWhat = fromD4WN ? 'd4wn' : '';
-$('setupBtn').onclick = () => (mode === 'cam' ? setup(2) : startCamera(camId));
+$('setupBtn').onclick = () => (mode === 'cam' ? setup(2) : startCamera(camId, true));
 function setup(step) {
   $('setup').hidden = false;
   $('map').hidden = true;
@@ -585,7 +586,7 @@ function play(hands, aspect, now) {
   for (const h of hands) h.main = h.f === a;
   lastHands = hands;
   lastFrameAt = now;
-  link.send(hands, now, aspect);
+  link.send(hands, now, aspect, !!mapper.p.freezeBtn);
   sendAll(events);
 }
 function sendAll(events) {

@@ -169,6 +169,14 @@ static int selftest(const char *framesPath)
             check(last(m, 71) >= 126 && t.valueNow[4].load() >= 126, "TURN to the right: CC 71 up");
             go(0.5, 1.0, 3, m);
             check(last(m, 1) >= 126 && t.valueNow[5].load() >= 126 && t.notesCount.load() == 5, "PINCH: CC 1 up, the chord stays");
+            /* FREEZE pressed in the app */
+            const auto h = hand(0.5, 0.5, 0.5, 0.0, 5), fz = "{\"freeze\":1," + h.substr(1);
+            t.receive(fz.data(), fz.size());
+            run(t, 2);
+            check(t.frozenNow.load(), "FREEZE in the app freezes the chord");
+            t.receive(h.data(), h.size());
+            run(t, 2);
+            check(!t.frozenNow.load(), "... and lets go");
             /* a project from before 2.3 knows neither: both off, whatever was on before */
             juce::MemoryBlock old;
             H4ndProcessor before;

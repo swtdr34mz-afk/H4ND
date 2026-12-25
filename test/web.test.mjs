@@ -319,6 +319,11 @@ const asRaw = (h, side = h.side === 'Left' ? 'R' : 'L') => ({ pts: P3(h.lm).map(
   ok(y(0.3) === 1 && y(0.7) === 0 && Math.abs(y(0.5) - 0.5) < 0.02, 'the learned height is the whole range');
   Object.assign(calib, CALIB);
   ok(new Space().step(null, 0).k === 0, 'no hand, nothing taken');
+  // near held low in the picture: up has to go high enough that down is still in it
+  const N = new Space();
+  const hold2 = (size, cy) => { for (let i = 0; i < 80; i++) { const x = N.step({ fingers: 5, size, cy, lean: 0 }, (t += 16)); if (x.taken) return x; } return {}; };
+  hold2(0.12, 0.8); hold2(0.3, 0.82);
+  ok(!hold2(0.2, 0.7).taken && hold2(0.2, 0.52).taken === 'up' && !!hold2(0.2, 0.8).calib, 'a hand held low: down stays within reach');
   // SKIP after far and near: those two count, the height stays as it was
   const K = new Space();
   ok(Object.keys(K.calib()).length === 0, 'SKIP at once changes nothing');

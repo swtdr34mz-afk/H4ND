@@ -165,6 +165,7 @@ void H4ndProcessor::receive(const char *data, size_t n)
     if (!link::parseFrame(data, n, s.p))
         return;
     s.at = juce::Time::getMillisecondCounterHiRes();
+    appFreeze = s.p.freeze ? s.at : -1e9;
     double prevAt;
     {
         const juce::SpinLock::ScopedLockType sl(inLock);
@@ -223,7 +224,9 @@ void H4ndProcessor::processBlock(juce::AudioBuffer<float> &buf, juce::MidiBuffer
     juce::ScopedNoDenormals nd;
     buf.clear();
     const double now = juce::Time::getMillisecondCounterHiRes();
-    const Params p = readParams();
+    Params p = readParams();
+    if (now - appFreeze.load() < 600.0)
+        p.freezeBtn = 1;
     const int sl = slot.load();
     Events ev;
 

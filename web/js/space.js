@@ -4,6 +4,7 @@
 export const HOLD_MS = 1100;          // a hand kept still this long is taken
 export const FAR_NEAR = 1.35;         // near: the hand at least this much bigger than far
 export const UP_DOWN = 0.25;          // down: at least this much of the picture below up
+export const UP_LEAST = 0.55;         // up: the palm at least this high in the picture (0 is the top), so down is never out of it
 const LEAN_MOST = 0.6;                // rad: a hand that leans more was held up like that by chance
 
 export const PARTS = [
@@ -27,8 +28,8 @@ export class Space {
     let say = '';
     if (!upDown && f.fingers < 4) say = 'Open your hand';
     else if (part === 'near' && f.size < g.far.size * FAR_NEAR) say = 'Nearer';
-    // (the hand is still where it was near: it has to go up first, if there is room)
-    else if (part === 'up' && f.cy > Math.max(0.3, g.near.y - 0.08)) say = 'Higher';
+    // (the hand is still where it was near: it has to go up first, if there is room - and high enough to have room below)
+    else if (part === 'up' && f.cy > Math.min(UP_LEAST, Math.max(0.3, g.near.y - 0.08))) say = 'Higher';
     else if (part === 'down' && f.cy < g.up.y + UP_DOWN) say = 'Lower';
     if (say) { this.begin(); return { k: 0, say }; }
     this.seen.push({ t: now, size: f.size, y: f.cy, lean: f.lean });
