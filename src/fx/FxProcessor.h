@@ -68,6 +68,7 @@ public:
     juce::String trackName() const { const juce::ScopedLock sl(textLock); return track; }
     std::atomic<int> fps{0};
     std::array<std::atomic<float>, (size_t)h4nd::Dest::Count> now{};
+    std::atomic<double> appFreeze{-1e9};   /* when the app last said that its FREEZE is on (gone when the app is) */
     std::atomic<bool> frozen{false};
     std::atomic<float> presence{0.0f};
     std::atomic<float> uiScale{0.0f};   /* (0: never opened) */
@@ -77,7 +78,7 @@ private:
     h4nd::FxParams read() const;
     std::map<juce::String, std::atomic<float> *> raw;
     struct Fast {
-        std::atomic<float> *dest[3], *from[3], *to[3], *filter, *reso, *reverb, *time, *fist, *over, *stay, *smooth, *out, *freeze, *hand;
+        std::atomic<float> *dest[h4nd::MOVES], *from[h4nd::MOVES], *to[h4nd::MOVES], *filter, *reso, *reverb, *time, *fist, *over, *stay, *smooth, *out, *freeze, *hand;
     } f{};
     h4nd::FxEngine engine;
     std::atomic<bool> engineReset{false};

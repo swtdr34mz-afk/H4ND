@@ -40,6 +40,15 @@ resting one was kept every time; now the raised one plays in 12 of 14, after abo
 
 The points of a still hand tremble by 0.25 % of a palm (0.33 % before).
 
+## TURN and PINCH
+
+- PINCH is the way between the tips of thumb and index finger, in palms, half from the picture and half from the 3D points.
+  In 331 pinched hands of the photos it is seen in 99 % (the middle one: fully closed), an open hand shows more than a
+  fifth of a pinch in 1 % or less, a fist never: two of the other three fingers have to be out.
+- A pinched hand that closes to a fist (FREEZE) keeps the pinch it had 130 ms before.
+- TURN is the lean of the line from the wrist to the knuckles, 39 degrees to each side. People hold a hand up 15 to 20
+  degrees off the vertical, each their own way: SET UP takes that as the middle.
+
 ## Two things learned
 
 - Nothing in the tracking may ask the graphics chip for pixels (`getImageData`), and the square has one size: each is a

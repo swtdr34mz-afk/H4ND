@@ -58,11 +58,11 @@ static void run(H4ndProcessor &p, int blocks, juce::MidiBuffer *collect = nullpt
     }
 }
 
-static std::string hand(double x, double y, double dist, double fist, int fingers, const char *side = "R")
+static std::string hand(double x, double y, double dist, double fist, int fingers, const char *side = "R", double turn = 0.5, double pinch = 0.0)
 {
     char b[256];
-    std::snprintf(b, sizeof b, "{\"type\":\"frame\",\"t\":1,\"aspect\":1.7778,\"hands\":[{\"side\":\"%s\",\"x\":%.3f,\"y\":%.3f,\"dist\":%.3f,\"fist\":%.3f,\"fingers\":%d,\"lm\":[]}]}",
-                  side, x, y, dist, fist, fingers);
+    std::snprintf(b, sizeof b, "{\"type\":\"frame\",\"t\":1,\"aspect\":1.7778,\"hands\":[{\"side\":\"%s\",\"x\":%.3f,\"y\":%.3f,\"dist\":%.3f,\"fist\":%.3f,\"fingers\":%d,\"turn\":%.3f,\"pinch\":%.3f,\"lm\":[]}]}",
+                  side, x, y, dist, fist, fingers, turn, pinch);
     return b;
 }
 
@@ -138,6 +138,60 @@ static int selftest(const char *framesPath)
         check(q.value("channel") == 9.0f && q.presetName() == "PAD SWELL" && q.value("dCC") == 11.0f, "preset: the channel stays");
         q.setParam("hLo", 3.0f);
         check(q.edited(), "preset: a knob turned shows it edited");
+        /* TURN and PINCH: off to start with, then a CC each, and the chord stays while the fingers pinch */
+        {
+            H4ndProcessor t;
+            t.setPlayConfigDetails(0, 2, 48000.0, 256);
+            t.prepareToPlay(48000.0, 256);
+            auto go = [&](double turn, double pinch, int fingers, juce::MidiBuffer &out) {
+                out.clear();
+                for (int i = 0; i < 25; ++i) {
+                    const auto h = hand(0.5, 0.5, 0.5, 0.0, fingers, "R", turn, pinch);
+                    t.receive(h.data(), h.size());
+                    run(t, 1, &out, false);
+                    juce::Thread::sleep(12);
+                }
+            };
+            auto last = [](const juce::MidiBuffer &m, int cc) {
+                int v = -1;
+                for (const auto e : m)
+                    if (e.getMessage().isControllerOfType(cc))
+                        v = e.getMessage().getControllerValue();
+                return v;
+            };
+            juce::MidiBuffer m;
+            go(0.9, 0.0, 5, m);
+            check(last(m, 71) < 0 && last(m, 1) < 0, "TURN and PINCH are off to start with");
+            t.setCurrentProgram(12);
+            check(t.presetName() == "SINGING HAND" && t.value("tOn") > 0.5f && t.value("pOn") > 0.5f, "SINGING HAND switches both on");
+            t.setParam("tLo", 0.0f), t.setParam("tHi", 127.0f);
+            go(1.0, 0.0, 5, m);
+            check(last(m, 71) >= 126 && t.valueNow[4].load() >= 126, "TURN to the right: CC 71 up");
+            go(0.5, 1.0, 3, m);
+            check(last(m, 1) >= 126 && t.valueNow[5].load() >= 126 && t.notesCount.load() == 5, "PINCH: CC 1 up, the chord stays");
+            /* FREEZE pressed in the app */
+            const auto h = hand(0.5, 0.5, 0.5, 0.0, 5), fz = "{\"freeze\":1," + h.substr(1);
+            t.receive(fz.data(), fz.size());
+            run(t, 2);
+            check(t.frozenNow.load(), "FREEZE in the app freezes the chord");
+            t.receive(h.data(), h.size());
+            run(t, 2);
+            check(!t.frozenNow.load(), "... and lets go");
+            /* a project from before 2.3 knows neither: both off, whatever was on before */
+            juce::MemoryBlock old;
+            H4ndProcessor before;
+            before.getStateInformation(old);
+            auto x = juce::AudioProcessor::getXmlFromBinary(old.getData(), (int)old.getSize());
+            for (int i = x->getNumChildElements(); --i >= 0;) {
+                auto *c = x->getChildElement(i);
+                const auto id = c->getStringAttribute("id");
+                if (id == "tOn" || id == "pOn")
+                    x->removeChildElement(c, true);
+            }
+            juce::AudioProcessor::copyXmlToBinary(*x, old);
+            t.setStateInformation(old.getData(), (int)old.getSize());
+            check(t.value("tOn") < 0.5f && t.value("pOn") < 0.5f, "an older project: TURN and PINCH off");
+        }
         /* (pluginval's state test: an on / off parameter left between 0 and 1, the state restored exactly) */
         auto *on = q.param("hInv");
         on->setValueNotifyingHost(0.69f);
@@ -308,6 +362,7 @@ int main(int argc, char **argv)
      * so the panel's background is made already and the hands are fresh when it is drawn) */
     ed->createComponentSnapshot(ed->getLocalBounds(), true, argc > 2 ? (float)std::atof(argv[2]) : 1.0f);
     if (argc > 3) {
+        proc.setParam("tOn", 1.0f), proc.setParam("pOn", 1.0f);   /* (all four cells lit) */
         auto frames = loadFrames(argv[3]);
         for (size_t i = 0; i < frames.size() && i < 654; ++i) {
             proc.receive(frames[i].data(), frames[i].size());
@@ -322,9 +377,9 @@ int main(int argc, char **argv)
     bool ok = writePng(img, out);
     std::printf("%s %s (%dx%d)\n", ok ? "wrote" : "FAILED", out.toRawUTF8(), img.getWidth(), img.getHeight());
     /* every section, larger (as the section zoom shows it) */
-    const char *tag[7] = {"sensor", "height", "distance", "chord", "freeze", "hands", "output"};
+    const char *tag[9] = {"sensor", "height", "distance", "turn", "pinch", "chord", "freeze", "hands", "output"};
     auto secs = pn.zoomSections();
-    for (size_t i = 0; i < secs.size() && i < 7; ++i) {
+    for (size_t i = 0; i < secs.size() && i < 9; ++i) {
         auto r = secs[i].area.getUnion(secs[i].tab).expanded(10.0f);
         const float z = juce::jmin(2.2f, 1500.0f / r.getWidth());
         juce::Image si(juce::Image::ARGB, (int)(r.getWidth() * z), (int)(r.getHeight() * z), true);

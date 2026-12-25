@@ -9,6 +9,8 @@
 //  - FREEZE: time stops - the sparks hang in the air, the smoke stays, the hand's last shape stands as ice
 // Colours: cyan when the filter is closed, through violet to hot pink when it is open; ice white when frozen.
 
+import { TURN_WAY } from './features.js';
+
 const BONES = [
   [0, 1], [1, 2], [2, 3], [3, 4],
   [0, 5], [5, 6], [6, 7], [7, 8],
@@ -217,7 +219,7 @@ export class Visuals {
           g.fillStyle = gr;
           g.fillRect(x0, 0, x1 - x0, h);
         }
-        g.fillStyle = r.on ? `hsla(${hue},100%,80%,0.95)` : 'rgba(150,210,230,0.32)';
+        g.fillStyle = r.on ? `hsla(${hue},100%,80%,0.95)` : 'rgba(170,220,236,0.62)';
         g.fillText(r.name, (x0 + x1) / 2, h - 12 * u);
         g.fillStyle = 'rgba(120,220,255,0.07)';
         g.fillRect(Math.round(x1), 0, Math.max(1, u), h);
@@ -394,11 +396,40 @@ export class Visuals {
     g.restore();
   }
 
+  // PINCH: thumb and index finger tied together, the closer the brighter. TURN: an arc at the wrist, from where the
+  // hand rests to how far it leans. Both only while the hand does it
+  moves(g, hd, hue, u, alpha) {
+    const { w, h } = this, { pts, f } = hd, at = (i) => [pts[i].x * w, pts[i].y * h];
+    if (f.pinch > 0.03) {
+      const [ax, ay] = at(4), [bx, by] = at(8);
+      for (const [wide, l, a] of [[14, 60, 0.25], [4, 82, 0.95]]) {
+        g.strokeStyle = `hsla(${hue + 60},100%,${l}%,${a * f.pinch * alpha})`;
+        g.lineWidth = wide * u * (0.5 + f.pinch);
+        g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
+      }
+    }
+    const t = (f.turn - 0.5) * 2;
+    if (Math.abs(t) > 0.03) {
+      const [wx, wy] = at(0), [mx, my] = at(9), cx = (wx + mx) / 2, cy = (wy + my) / 2;
+      const r = Math.hypot(mx - wx, my - wy) * 0.95, to = Math.atan2(wy - cy, wx - cx), from = to - t * TURN_WAY, a = Math.min(1, Math.abs(t) * 3) * alpha;
+      for (const [wide, l, k] of [[10, 60, 0.2], [3, 80, 0.9]]) {
+        g.strokeStyle = `hsla(${hue + 60},100%,${l}%,${k * a})`;
+        g.lineWidth = wide * u;
+        g.beginPath(); g.arc(cx, cy, r, from, to, t < 0); g.stroke();
+      }
+      g.lineWidth = 3 * u;
+      g.beginPath();
+      for (const [ang, k] of [[from, 0.16], [to, 0.1]]) { g.moveTo(cx + Math.cos(ang) * r * (1 - k), cy + Math.sin(ang) * r * (1 - k)); g.lineTo(cx + Math.cos(ang) * r * (1 + k), cy + Math.sin(ang) * r * (1 + k)); }
+      g.stroke();
+    }
+  }
+
   // one hand: neon bones (a wide soft stroke and a fine bright one), joints, the tips
   hand(g, hd, hue, u, alpha = 1, ice = false) {
     const { w, h } = this;
     const pts = hd.pts;
     g.save();
+    g.globalAlpha = 1;   // (whatever was drawn before - a note's ring that fades - left its own behind: the hand faded with it)
     g.globalCompositeOperation = 'lighter';
     g.lineCap = 'round';
     g.lineJoin = 'round';
@@ -413,6 +444,7 @@ export class Visuals {
       }
       g.stroke();
     }
+    if (!ice && hd.main) this.moves(g, hd, hue, u, alpha);
     g.globalAlpha = alpha;
     g.fillStyle = col(90, 1);
     for (let i = 0; i < 21; i++) {

@@ -1,6 +1,14 @@
 # H4ND · changes
 
 ## Unreleased
+- **TURN:** lean your hand to the left or right, like the needle of a meter, and it moves one more thing: filter, resonance, volume, reverb or pan in H4ND FX, any CC in H4ND LINK. In H4ND FX it goes on while a fist holds the sound: turn the fist and the frozen sound follows.
+- **PINCH:** bring thumb and index finger together for another one. The chord stays while you pinch, and a fist freezes the pinch as it is.
+- Both are off to start with, so your projects play as they did. New presets show them: FIVE KNOBS and WAH FINGERS in H4ND FX, SINGING HAND and FOUR KNOBS in H4ND LINK.
+- **SET UP learns your height too:** far, near, up, down, each by keeping your hand still for a second. The whole range now fits your arm, and TURN rests where your hand rests. SET UP is quicker as well: it no longer waits a second too long. Run it once more to use it.
+- H4ND FX shows how far your hand leans and pinches, right below the picture.
+- Fixed: FREEZE in the app (the card, or the space bar) now freezes H4ND FX and H4ND LINK too, not only the app's own MIDI port.
+- Fixed: SET UP opens from the demo as well.
+- Fixed: the neon hand in the app faded whenever a note's ring lit up.
 
 ## 2.2
 - **Finger counting learned from 6300 real hands:** half as many wrong counts. The thumb of an open hand is seen now (every tenth was missed), a hand seen from the back or turned to the side reads right far more often.

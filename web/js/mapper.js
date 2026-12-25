@@ -40,6 +40,8 @@ export const DEFAULTS = {
   channel: 1,       // 1..16
   hOn: 1, hCC: 74, hLo: 10, hHi: 120, hInv: 0,    // HEIGHT
   dOn: 1, dCC: 7, dLo: 30, dHi: 127, dInv: 0,     // DISTANCE
+  tOn: 0, tCC: 71, tLo: 0, tHi: 127, tInv: 0,     // TURN (the hand leans left .. right)
+  pOn: 0, pCC: 1, pLo: 0, pHi: 127, pInv: 0,      // PINCH (thumb and index finger open .. together)
   nOn: 1, scale: 8, root: 9, octave: 3, range: 2, // CHORD (A minor pentatonic: no chord sounds wrong)
   velMode: 1, vel: 100,
   freeze: 1,        // OFF / HOLD / LATCH (HOLD: frozen while the fist is closed)
@@ -52,6 +54,8 @@ export const RANGES = {
   hand: [0, 2], smooth: [0, 500], channel: [1, 16],
   hOn: [0, 1], hCC: [0, 127], hLo: [0, 127], hHi: [0, 127], hInv: [0, 1],
   dOn: [0, 1], dCC: [0, 127], dLo: [0, 127], dHi: [0, 127], dInv: [0, 1],
+  tOn: [0, 1], tCC: [0, 127], tLo: [0, 127], tHi: [0, 127], tInv: [0, 1],
+  pOn: [0, 1], pCC: [0, 127], pLo: [0, 127], pHi: [0, 127], pInv: [0, 1],
   nOn: [0, 1], scale: [0, SCALES.length - 1], root: [0, 11], octave: [0, 7], range: [1, 4],
   velMode: [0, 1], vel: [1, 127],
   freeze: [0, 2], freezeBtn: [0, 1],
@@ -77,6 +81,7 @@ export const LOST_MS = 300;        // a hand not seen this long is gone
 export const FIST_ON_MS = 50;      // a fist held this long counts
 export const FEWER_MS = 0;         // (the app settles the finger count itself: features.js, HandTracks)
 export const FIST_ON = 0.7, FIST_OFF = 0.45;
+export const PINCHED = 0.2;        // a pinch on its way
 const MIN_GAP_MS = 4;              // a CC at most every 4 ms
 const GAP_MS = 33;                 // from one picture to the next, until it is measured
 
@@ -138,7 +143,7 @@ export class Mapper {
     this.gap = GAP_MS;         // ms from picture to picture, measured
     this.frameT = -1;
     this.cc = {};              // per output: { s: smoothed 0..1, r / v / left: on the way to v, sent: value or -1, at: ms }
-    this.values = { h: -1, d: -1, h2y: -1, h2x: -1 };   // the last sent values (for the displays)
+    this.values = { h: -1, d: -1, h2y: -1, h2x: -1, t: -1, p: -1 };   // the last sent values (for the displays)
     this.main = null;
     this.second = null;
   }
@@ -219,6 +224,8 @@ export class Mapper {
     const s2 = this.second;
     out('h2y', p.h2On, p.h2yCC, here2 ? s2.y : null, 0, 127, 0);
     out('h2x', p.h2On, p.h2xCC, here2 ? s2.x : null, 0, 127, 0);
+    out('t', p.tOn, p.tCC, here ? h.turn ?? 0.5 : null, p.tLo, p.tHi, p.tInv);
+    out('p', p.pOn, p.pCC, here ? h.pinch ?? 0 : null, p.pLo, p.pHi, p.pInv);
 
     // ---- the notes
     if (frozen) return ev;              // a frozen chord keeps sounding, whatever the hand does
@@ -226,7 +233,8 @@ export class Mapper {
     if (p.nOn && here && !this.fist && this.fistSince >= 0) want = this.notes;   // (a fist on its way: nothing is cut)
     else if (p.nOn && here && !this.fist) {
       // fingers: more at once, fewer only once they stayed (a hand closing to a fist passes 4, 3, 2, 1)
-      const raw = Math.max(0, Math.min(5, Math.round(h.fingers)));
+      // (a pinch folds two of them: while PINCH plays, it changes no chord)
+      const raw = p.pOn && this.shown > 0 && (h.pinch ?? 0) > PINCHED ? this.shown : Math.max(0, Math.min(5, Math.round(h.fingers)));
       if (raw >= this.shown) { this.shown = raw; this.fewerSince = -1; }
       else {
         if (this.fewerSince < 0) this.fewerSince = t;

@@ -7,7 +7,7 @@
 
 using namespace h4nd;
 
-static const char *SRC[3] = {"h", "d", "x"};
+static const char *SRC[MOVES] = {"h", "d", "x", "t", "p"};
 
 juce::AudioProcessorValueTreeState::ParameterLayout FxProcessor::layout()
 {
@@ -22,8 +22,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout FxProcessor::layout()
     };
     auto C = [&](const String &id, const String &name, StringArray items, int def) { l.add(std::make_unique<AudioParameterChoice>(ParameterID{id, 1}, name, items, def)); };
     auto B = [&](const String &id, const String &name, bool def) { l.add(std::make_unique<AudioParameterBool>(ParameterID{id, 1}, name, def)); };
-    const char *names[3] = {"Height", "Distance", "Side"};
-    for (int s = 0; s < 3; ++s) {
+    const char *names[MOVES] = {"Height", "Distance", "Side", "Turn", "Pinch"};
+    for (int s = 0; s < MOVES; ++s) {
         const String i(SRC[s]), n(names[s]);
         C(i + "Dest", n + " Moves", {"OFF", "FILTER", "RESONANCE", "VOLUME", "REVERB", "PAN"}, d.dest[(size_t)s]);
         F(i + "From", n + " From", 0.0f, 100.0f, d.from[(size_t)s] * 100.0f, "%");
@@ -53,6 +53,11 @@ const std::vector<FxProcessor::Preset> &FxProcessor::factory()
          {{"filter", 2.0f}, {"hFrom", 0.0f}, {"hTo", 100.0f}, {"dDest", 0.0f}, {"reso", 42.0f}, {"smooth", 25.0f}, {"gone", 0.0f}}},
         {"INTO THE HALL", "nearer is drier: far away the track stands in a hall",
          {{"hDest", 1.0f}, {"hFrom", 35.0f}, {"dDest", 4.0f}, {"dFrom", 85.0f}, {"dTo", 0.0f}, {"xDest", 5.0f}, {"xFrom", 15.0f}, {"xTo", 85.0f}, {"time", 7.0f}, {"smooth", 60.0f}}},
+        {"FIVE KNOBS", "everything one hand can do: height the filter, distance the volume, side the place, turned it sings, pinched it blooms",
+         {{"hFrom", 20.0f}, {"hTo", 100.0f}, {"dFrom", 25.0f}, {"xDest", 5.0f}, {"xFrom", 15.0f}, {"xTo", 85.0f}, {"tDest", 2.0f}, {"tFrom", 10.0f}, {"tTo", 80.0f},
+          {"pDest", 4.0f}, {"pFrom", 5.0f}, {"pTo", 75.0f}, {"time", 6.0f}, {"smooth", 40.0f}}},
+        {"WAH FINGERS", "thumb and index finger talk: together is closed, apart is open. Turn the hand and it walks left and right",
+         {{"hDest", 0.0f}, {"dDest", 0.0f}, {"pDest", 1.0f}, {"pFrom", 92.0f}, {"pTo", 24.0f}, {"tDest", 5.0f}, {"tFrom", 20.0f}, {"tTo", 80.0f}, {"reso", 60.0f}, {"smooth", 15.0f}, {"gone", 0.0f}}},
     };
     return v;
 }
@@ -62,7 +67,7 @@ FxProcessor::FxProcessor()
       params(*this, nullptr, "H4NDFX", layout())
 {
     auto r = [this](const juce::String &id) { return params.getRawParameterValue(id); };
-    for (int s = 0; s < 3; ++s)
+    for (int s = 0; s < MOVES; ++s)
         f.dest[s] = r(juce::String(SRC[s]) + "Dest"), f.from[s] = r(juce::String(SRC[s]) + "From"), f.to[s] = r(juce::String(SRC[s]) + "To");
     f.filter = r("filter"), f.reso = r("reso"), f.reverb = r("reverb"), f.time = r("time"), f.fist = r("fist"), f.over = r("over");
     f.stay = r("gone"), f.smooth = r("smooth"), f.out = r("out"), f.freeze = r("freeze"), f.hand = r("hand");
@@ -82,7 +87,7 @@ FxProcessor::FxProcessor()
         }
         juce::StringArray what;
         static const char *dn[] = {"", "FILTER", "RESONANCE", "VOLUME", "REVERB", "PAN"};
-        for (int s = 0; s < 3; ++s)
+        for (int s = 0; s < MOVES; ++s)
             if (const int d = (int)f.dest[s]->load(); d > 0 && d < 6)
                 what.add(dn[d]);
         o->setProperty("summary", what.joinIntoString(juce::String::fromUTF8(" \xc2\xb7 ")));
@@ -108,7 +113,7 @@ void FxProcessor::prepareToPlay(double sr, int block)
 FxParams FxProcessor::read() const
 {
     FxParams p;
-    for (size_t s = 0; s < 3; ++s)
+    for (size_t s = 0; s < (size_t)MOVES; ++s)
         p.dest[s] = (int)std::lround(f.dest[s]->load()), p.from[s] = f.from[s]->load() * 0.01f, p.to[s] = f.to[s]->load() * 0.01f;
     p.filter = (int)std::lround(f.filter->load());
     p.reso = f.reso->load() * 0.01f;
@@ -130,6 +135,7 @@ void FxProcessor::receive(const char *data, size_t n)
     if (!link::parseFrame(data, n, s.p))
         return;
     s.at = juce::Time::getMillisecondCounterHiRes();
+    appFreeze = s.p.freeze ? s.at : -1e9;
     double gap;
     {
         const juce::SpinLock::ScopedLockType sl(inLock);
@@ -159,8 +165,9 @@ void FxProcessor::processBlock(juce::AudioBuffer<float> &buf, juce::MidiBuffer &
         return;
     if (engineReset.exchange(false))
         engine.reset();
-    const FxParams p = read();
+    FxParams p = read();
     const double t = juce::Time::getMillisecondCounterHiRes();
+    p.freezeBtn |= t - appFreeze.load() < 600.0;
     /* the newest hand (never waiting for the link's thread) */
     if (inLock.tryEnter()) {
         const double at = inbox.at;
@@ -173,7 +180,7 @@ void FxProcessor::processBlock(juce::AudioBuffer<float> &buf, juce::MidiBuffer &
                     h = &fr.hands[(size_t)i];
             if (h && t - at < 300.0) {
                 hand.here = true;
-                hand.pos = {{(float)h->y, (float)h->dist, (float)h->x}};
+                hand.pos = {{(float)h->y, (float)h->dist, (float)h->x, (float)h->turn, (float)h->pinch}};
                 hand.fist = (float)h->fist;
                 const double e = fpsEma.load();
                 hand.gap = e > 1.0 ? (float)(1000.0 / e) : 33.0f;
@@ -286,9 +293,8 @@ void FxProcessor::setStateInformation(const void *data, int size)
     for (auto *ap : getParameters())
         if (auto *rp = dynamic_cast<juce::RangedAudioParameter *>(ap)) {
             auto pt = st.getChildWithProperty("id", rp->getParameterID());
-            if (!pt.isValid() || !pt.hasProperty("value"))
-                continue;
-            const float want = rp->convertTo0to1((float)(double)pt.getProperty("value"));
+            /* (one that a project from an older version does not know: as it starts, off) */
+            const float want = pt.isValid() && pt.hasProperty("value") ? rp->convertTo0to1((float)(double)pt.getProperty("value")) : rp->getDefaultValue();
             if (std::fabs(rp->getValue() - want) > 1.0e-6f)
                 rp->setValueNotifyingHost(want);
         }

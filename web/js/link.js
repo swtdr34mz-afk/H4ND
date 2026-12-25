@@ -4,6 +4,21 @@
 
 export const PORTS = [47861, 47862, 47863, 47864, 47865, 47866, 47867, 47868];
 
+// the hands of one picture as the plugins read them (src/LinkProtocol.h)
+// freeze: FREEZE was pressed in the app (a fist the plugins see themselves, each has its own rule for it)
+export const frameOf = (hands, t, aspect, freeze = false) => JSON.stringify({
+  type: 'frame',
+  ...(freeze ? { freeze: 1 } : {}),
+  t: Math.round(t),
+  aspect: +aspect.toFixed(4),
+  hands: hands.map((h) => ({
+    side: h.f.side,
+    x: +h.f.x.toFixed(4), y: +h.f.y.toFixed(4), dist: +h.f.dist.toFixed(4),
+    fist: +h.f.fist.toFixed(3), fingers: h.f.fingers, turn: +h.f.turn.toFixed(4), pinch: +h.f.pinch.toFixed(4),
+    lm: h.pts.flatMap((p) => [+p.x.toFixed(3), +p.y.toFixed(3)]),
+  })),
+});
+
 export class Link {
   constructor() {
     this.socks = new Map();     // port -> { ws, info, open }
@@ -77,20 +92,10 @@ export class Link {
   }
 
   // the hands of one picture: features (and the points, so the plugin can draw them)
-  send(hands, t, aspect = 16 / 9) {
+  send(hands, t, aspect = 16 / 9, freeze = false) {
     const open = this.linked;
     if (!open.length) return;
-    const msg = JSON.stringify({
-      type: 'frame',
-      t: Math.round(t),
-      aspect: +aspect.toFixed(4),
-      hands: hands.map((h) => ({
-        side: h.f.side,
-        x: +h.f.x.toFixed(4), y: +h.f.y.toFixed(4), dist: +h.f.dist.toFixed(4),
-        fist: +h.f.fist.toFixed(3), fingers: h.f.fingers,
-        lm: h.pts.flatMap((p) => [+p.x.toFixed(3), +p.y.toFixed(3)]),
-      })),
-    });
+    const msg = frameOf(hands, t, aspect, freeze);
     for (const s of open) if (s.ws.bufferedAmount < 65536) s.ws.send(msg);
   }
 }

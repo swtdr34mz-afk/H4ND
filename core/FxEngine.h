@@ -4,7 +4,7 @@
  *
  *   in -> FREEZE (a fist: the last moment held as a cloud) -> FILTER -> VOLUME -> PAN -> REVERB -> OUTPUT
  *
- * HEIGHT, DISTANCE and SIDE each move one of these, between their FROM and TO. FREEZE comes before the filter, so a
+ * HEIGHT, DISTANCE, SIDE, TURN and PINCH each move one of these, between their FROM and TO. FREEZE comes before the filter, so a
  * frozen sound is still played by the hand's height. Without a hand (and REVERB at 0, OUTPUT at 0 dB) the track passes
  * through untouched, sample for sample. */
 #pragma once
@@ -21,9 +21,11 @@ enum class Dest { Off, Filter, Reso, Volume, Reverb, Pan, Count };
 enum class FilterType { LowPass, HighPass, Dj };
 enum class FistDoes { Nothing, Freeze, Mute };
 
+constexpr int MOVES = 5;   /* what a hand can do: height, distance, side, turn, pinch */
+
 struct FxParams {
-    std::array<int, 3> dest{{(int)Dest::Filter, (int)Dest::Volume, (int)Dest::Off}};   /* height, distance, side */
-    std::array<float, 3> from{{0.15f, 0.0f, 0.0f}}, to{{1.0f, 1.0f, 1.0f}};            /* 0..1 */
+    std::array<int, MOVES> dest{{(int)Dest::Filter, (int)Dest::Volume, (int)Dest::Off, (int)Dest::Off, (int)Dest::Off}};
+    std::array<float, MOVES> from{{0.15f, 0.0f, 0.0f, 0.0f, 0.0f}}, to{{1.0f, 1.0f, 1.0f, 1.0f, 1.0f}};   /* 0..1 */
     int filter = (int)FilterType::LowPass;
     float reso = 0.2f;         /* 0..1 */
     float reverb = 0.0f;       /* 0..1, the hand's REVERB comes instead of it */
@@ -38,7 +40,7 @@ struct FxParams {
 };
 struct FxHand {
     bool here = false;
-    std::array<float, 3> pos{{0.0f, 0.0f, 0.0f}};   /* height, distance, side, 0..1 */
+    std::array<float, MOVES> pos{{0.0f, 0.0f, 0.0f, 0.5f, 0.0f}};   /* 0..1 */
     float fist = 0.0f;
     float gap = 33.0f;   /* ms from one picture to the next */
 };
@@ -120,7 +122,7 @@ public:
             aim[(size_t)d] = rest(d, p);
         if (h.here)
             last = h.pos;
-        for (int s = 0; s < 3; ++s) {
+        for (int s = 0; s < MOVES; ++s) {
             const int d = p.dest[(size_t)s];
             if (d <= 0 || d >= (int)Dest::Count)
                 continue;
@@ -155,7 +157,7 @@ public:
                 presence = 0.0f;
             const float k = 1.0f - std::exp(-dt / soft);
             std::array<bool, (size_t)Dest::Count> moved{};
-            for (int s = 0; s < 3; ++s)
+            for (int s = 0; s < MOVES; ++s)
                 if (p.dest[(size_t)s] > 0 && p.dest[(size_t)s] < (int)Dest::Count)
                     moved[(size_t)p.dest[(size_t)s]] = true;
             const auto before = cur;
@@ -377,7 +379,7 @@ private:
     int ringLen = 48000, w = 0, filled = 0, heldLen = 64, hallTail = 0;
     std::array<Grain, GRAINS> grains{};
     std::array<Chan, 2> filt{};
-    std::array<float, 3> last{{0.5f, 0.5f, 0.5f}};
+    std::array<float, MOVES> last{{0.5f, 0.5f, 0.5f, 0.5f, 0.0f}};
     std::array<float, (size_t)Dest::Count> cur{}, hand{}, handSm{}, to{}, way{}, left{};
     float presence = 0.0f, fistFor = 0.0f, frz = 0.0f, mut = 0.0f, lim = 1.0f, outNow = 1.0f, heldPow = 0.0f, cloudPow = 0.0f, cloudGain = 1.0f;
     float gWas = -1.0f, kWas = -1.0f, amtWas = 0.0f;

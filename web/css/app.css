@@ -45,14 +45,15 @@ body.stage #hud { transform: translateY(12px); }
 .sel:focus { outline: 1px solid var(--cyan); }
 
 /* ---------- readouts ---------- */
-#hud { position: fixed; left: 14px; right: 14px; bottom: 40px; display: grid; grid-template-columns: 1fr 1fr 1.5fr 1fr 1fr; gap: 10px; z-index: 9; pointer-events: none; }
-.card { position: relative; padding: 11px 14px 12px; background: var(--glass); border: 1px solid var(--line); border-radius: 14px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+#hud { position: fixed; left: 14px; right: 14px; bottom: 40px; display: flex; gap: 10px; z-index: 9; pointer-events: none; }
+.card { flex: 1 1 0; min-width: 0; position: relative; padding: 11px 14px 12px; background: var(--glass); border: 1px solid var(--line); border-radius: 14px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   min-height: 92px; display: flex; flex-direction: column; gap: 5px; text-align: left; color: var(--ink); overflow: hidden; }
 .card small { font: 700 10px var(--mono); letter-spacing: .22em; color: var(--ink3); }
-.card b { font: 700 15px var(--font); letter-spacing: .04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card em { font: 700 22px var(--mono); font-style: normal; color: var(--cyan); }
+.card b { font: 700 clamp(12px, 1.1vw, 15px) var(--font); letter-spacing: .04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card em { white-space: nowrap; font: 700 clamp(15px, 1.6vw, 22px) var(--mono); font-style: normal; color: var(--cyan); }
 .card .bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .07); overflow: hidden; }
 .card .bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, var(--cyan), var(--pink)); box-shadow: 0 0 12px rgba(63, 214, 238, .7); transition: width .06s linear; }
+.card.wide { flex-grow: 1.5; }
 .card.wide b { font-size: 30px; line-height: 1; color: var(--ink); text-shadow: 0 0 22px rgba(63, 214, 238, .5); }
 .card.wide em { font-size: 14px; color: var(--ink2); }
 .card.freeze { pointer-events: auto; cursor: pointer; font: inherit; }
@@ -133,14 +134,15 @@ kbd { font: 700 11px var(--mono); padding: 2px 6px; border: 1px solid var(--line
 #calNow { font: 700 13px var(--mono); color: var(--cyan); }
 
 @media (max-width: 1100px) {
-  #hud { grid-template-columns: 1fr 1fr 1fr; }
-  #hud .card:nth-child(4), #hud .card:nth-child(5) { display: none; }
+  #c2 { display: none; }
   .cols { grid-template-columns: 1fr; }
 }
 @media (max-width: 700px) {
   #camSel, #camView, #calBtn { display: none; }
-  #hud { grid-template-columns: 1fr 1fr; bottom: 36px; }
-  #hud .card.wide { grid-column: span 2; order: -1; }
+  #hud { flex-wrap: wrap; bottom: 36px; }
+  #hud .card { flex-basis: 40%; }
+  #hud .card.wide { flex-basis: 100%; order: -1; }
+  #cF { display: none; }
 }
 
 /* ---------- 2.0: the rate, ADVANCED, SET UP ---------- */
@@ -150,8 +152,6 @@ kbd { font: 700 11px var(--mono); padding: 2px 6px; border: 1px solid var(--line
 .chip.slow { color: #ffd84a; border-color: rgba(255, 216, 74, .5); }
 .chip.check { cursor: pointer; }
 #more { flex-basis: 100%; display: flex; gap: 8px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--line); }
-#hud { grid-template-columns: 1fr 1fr 1.5fr 1fr; }
-body.two #hud { grid-template-columns: 1fr 1fr 1.5fr 1fr 1fr; }
 #setup { position: fixed; left: 50%; bottom: 158px; transform: translateX(-50%); width: 820px; max-width: calc(100vw - 28px); max-height: calc(100vh - 250px); overflow: auto; z-index: 25;
   background: var(--glass2); border: 1px solid var(--line2); border-radius: 18px; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 30px 90px #000; }
 .su-in { position: relative; padding: 20px 26px 22px; }
@@ -162,6 +162,10 @@ body.two #hud { grid-template-columns: 1fr 1fr 1.5fr 1fr 1fr; }
 .su-steps li.done { color: var(--green); border-color: rgba(102, 242, 168, .5); }
 #setup h2 { margin: 4px 0 4px; font: 700 24px var(--font); letter-spacing: .05em; color: var(--ink); }
 #setup p { margin: 4px 0; color: var(--ink2); }
+#suPlaces { display: flex; gap: 6px; margin: 0 0 8px; }
+#suPlaces i { padding: 3px 10px; border-radius: 9px; border: 1px solid var(--line); font: 700 10px var(--mono); font-style: normal; letter-spacing: .16em; color: var(--ink3); }
+#suPlaces i.now { color: var(--cyan); border-color: var(--cyan); }
+#suPlaces i.done { color: var(--green); border-color: rgba(102, 242, 168, .5); }
 .su-hold { height: 14px; border-radius: 7px; background: rgba(255, 255, 255, .08); overflow: hidden; margin: 14px 0 6px; }
 .su-hold i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--cyan), var(--pink)); }
 .su-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0 6px; }

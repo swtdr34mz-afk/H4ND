@@ -28,6 +28,7 @@ static void setParam(Params &p, const std::string &k, int v)
 #define P(name) if (k == #name) { p.name = v; return; }
     P(hand) P(smooth) P(channel) P(hOn) P(hCC) P(hLo) P(hHi) P(hInv) P(dOn) P(dCC) P(dLo) P(dHi) P(dInv) P(nOn) P(scale)
     P(root) P(octave) P(range) P(velMode) P(vel) P(freeze) P(freezeBtn) P(h2On) P(h2yCC) P(h2xCC)
+    P(tOn) P(tCC) P(tLo) P(tHi) P(tInv) P(pOn) P(pCC) P(pLo) P(pHi) P(pInv)
 #undef P
     std::printf("unknown parameter %s\n", k.c_str());
     ++fails;
@@ -83,7 +84,7 @@ static void fixture(const char *path)
                 for (int i = 0; i < f.n; ++i) {
                     std::string side;
                     Hand &h = f.hands[(size_t)i];
-                    s >> side >> h.x >> h.y >> h.dist >> h.fist >> h.fingers;
+                    s >> side >> h.x >> h.y >> h.dist >> h.fist >> h.fingers >> h.turn >> h.pinch;
                     h.side = side[0];
                     h.valid = true;
                 }
@@ -269,6 +270,9 @@ static void protocol()
           "the frame's values");
     CHECK(!parseFrame("{\"type\":\"hello\"}", 16, pf), "a hello is no frame");
     CHECK(!parseFrame("garbage", 7, pf), "garbage is no frame");
+    CHECK(pf.frame.hands[0].turn == 0.5 && pf.frame.hands[0].pinch == 0.0, "an app from before TURN and PINCH: both at rest");
+    const char *tp = "{\"type\":\"frame\",\"hands\":[{\"side\":\"R\",\"x\":0.5,\"y\":0.5,\"fingers\":4,\"turn\":0.2,\"pinch\":0.9}]}";
+    CHECK(parseFrame(tp, std::strlen(tp), pf) && pf.frame.hands[0].turn == 0.2 && pf.frame.hands[0].pinch == 0.9, "TURN and PINCH through the link");
     const char *bad = "{\"type\":\"frame\",\"hands\":[{\"side\":\"R\",\"x\":1e999,\"y\":-5,\"fingers\":99}]}";
     CHECK(parseFrame(bad, std::strlen(bad), pf) && pf.frame.hands[0].x <= 1.0 && pf.frame.hands[0].y >= 0.0 && pf.frame.hands[0].fingers == 5,
           "nonsense values are clamped");
