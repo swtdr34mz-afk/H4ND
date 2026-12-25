@@ -1,7 +1,7 @@
 # HANDOFF (25.12.)
 
-State: 2.2 is out. Branch `pinch-turn`: TURN and PINCH (two more moves for one hand), SET UP learns up and down; goes out as
-the next version by itself. The homepage's manual and pictures for it: PR in the homepage repo, branch `h4nd-pinch-turn`.
+State: 2.3 is out (TURN and PINCH: two more moves for one hand, SET UP learns far, near, up, down and how the hand rests).
+The homepage's card, manual and pictures show it.
 
 - How it works and all numbers: `docs/tracking.md`. The square that goes along with the hand: `web/js/view.js`.
 - Finger weights: `FINGER`, `THUMB` in `web/js/features.js`, logistic regressions on 8 and 14 looks of a finger.
