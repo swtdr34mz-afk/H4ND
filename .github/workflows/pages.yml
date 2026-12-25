@@ -7,6 +7,11 @@ on:
   push:
     branches: [main]
     paths: ['web/**', 'test/**', '.github/workflows/pages.yml']
+  # (a merge made by 'auto merge' starts no push workflows: the page follows it here)
+  workflow_run:
+    workflows: [auto merge]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -20,6 +25,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -27,6 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main
           submodules: true
       - uses: actions/setup-node@v4
         with:
