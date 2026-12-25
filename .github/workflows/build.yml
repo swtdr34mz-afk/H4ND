@@ -181,7 +181,7 @@ jobs:
 
       - name: quick build (pull requests; a release is built as always)
         if: github.event_name == 'pull_request'
-        uses: swtdr34mz-afk/swtd-common/.github/actions/quick@quick-intel-mac
+        uses: swtdr34mz-afk/swtd-common/.github/actions/quick@stable
 
       - name: configure
         shell: bash
