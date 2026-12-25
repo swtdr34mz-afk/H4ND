@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 // The app's tests (node, no browser): the mapper's rules, the chord names, what the hand shows (the demo's hand at
 // known moments), the scale's rails.   node test/web.test.mjs
 import { Mapper, DEFAULTS, chordName, toBytes, cleanParams, SCALES, FIST_ON as FIST_ON_CHECK } from '../web/js/mapper.js';
-import { handFeatures, HandTracks, SETTLE_MS, sizeOf } from '../web/js/features.js';
+import { handFeatures, HandTracks, SETTLE_MS, sizeOf, calib, CALIB } from '../web/js/features.js';
+import { Space, HOLD_MS } from '../web/js/space.js';
 import { View, CamClock } from '../web/js/view.js';
 import { demoHands, handPoints } from '../web/js/demo.js';
 
@@ -254,6 +255,70 @@ const asRaw = (h, side = h.side === 'Left' ? 'R' : 'L') => ({ pts: P3(h.lm).map(
   m2.update(f(0, 1, 0.1), (t += 16));
   const ev = m2.update(f(0, 1, 0.9), (t += 16)).filter((e) => e.type !== 'cc');
   ok(ev.length === 2 && ev[0].type === 'on' && ev[1].type === 'off', 'a new note comes before the old one ends (legato)');
+}
+
+// ---- TURN and PINCH: how a hand leans, thumb and index finger together
+{
+  const A = 16 / 9, base = { x: 0.5, y: 0.7, size: 0.18, spread: 0.6, left: false };
+  const pose = (o, side = 'R') => handFeatures(handPoints({ ...base, ext: [1, 1, 1, 1, 1], roll: 0, ...o, left: side === 'L' }, A), A, side);
+  ok(pose({ roll: 0 }).turn === 0.5 || Math.abs(pose({ roll: 0 }).turn - 0.5) < 0.12, 'a hand held up straight: TURN in the middle');
+  const L = pose({ roll: -0.5 }), R = pose({ roll: 0.5 });
+  ok(Math.abs(R.lean - L.lean - 1) < 0.05, `a lean is measured as it is (${(R.lean - L.lean).toFixed(2)} of 1.00 rad)`);
+  ok(L.turn < 0.25 && R.turn > 0.75, `leaning left and right: ${L.turn.toFixed(2)}, ${R.turn.toFixed(2)}`);
+  ok(pose({ roll: 0.5, ext: [0, 0, 0, 0, 0] }).turn > 0.7, 'a fist turns too');
+  ok(pose({ roll: 0.5, left: true }, 'L').turn > 0.7, 'the left hand leans to the same side');
+  ok(pose({}).pinch < 0.1 && pose({ pinch: 1 }).pinch > 0.85, `PINCH: open ${pose({}).pinch.toFixed(2)}, together ${pose({ pinch: 1 }).pinch.toFixed(2)}`);
+  ok(pose({ ext: [0, 0, 0, 0, 0] }).pinch === 0, 'a fist is no pinch');
+  // what SET UP learned: the hand rests where it leans by itself
+  calib.turn = 0.3;
+  ok(Math.abs(pose({ roll: 0.3 }).turn - 0.5) < 0.12 && pose({ roll: -0.3 }).turn < 0.2, 'the learned lean is the middle');
+  Object.assign(calib, CALIB);
+  // a pinched hand that closes to a fist (FREEZE): what the pinch did stays, it does not jump back
+  const T = new HandTracks();
+  let t = 0, o, low = 1;
+  const at = (ps) => { const pts = handPoints({ ...base, roll: 0, ...ps }, A); return { pts, side: 'R', score: 1, world: null }; };
+  for (let i = 0; i < 40; i++) [o] = T.update([at({ ext: [1, 1, 1, 1, 1], pinch: 1 })], A, (t += 16));
+  ok(o.f.pinch > 0.8, 'pinched, from picture to picture');
+  for (let i = 0; i < 40; i++) { const e = Math.max(0, 1 - i / 8); [o] = T.update([at({ ext: [e, e, e, e, e], pinch: e })], A, (t += 16)); low = Math.min(low, o.f.pinch); }
+  ok(low > 0.6, `closing to a fist keeps the pinch (${low.toFixed(2)})`);
+  for (let i = 0; i < 40; i++) [o] = T.update([at({ ext: [1, 1, 1, 1, 1] })], A, (t += 16));
+  ok(o.f.pinch < 0.1, 'an open hand lets go of it');
+  // the chord stays while pinching, with PINCH on
+  const m = new Mapper({ ...DEFAULTS, smooth: 0, pOn: 1, tOn: 1 });
+  const f = (fingers, pinch, turn = 0.5) => ({ hands: [{ side: 'R', x: 0.5, y: 0.5, dist: 0.5, fist: 0, fingers, pinch, turn }] });
+  t = 0;
+  for (let i = 0; i < 6; i++) m.update(f(5, 0), (t += 16));
+  const evs = [];
+  for (let i = 0; i < 20; i++) evs.push(...m.update(f(i > 8 ? 3 : 4, Math.min(1, 0.25 + i / 10), 0.5 + i / 40), (t += 16)));
+  ok(!evs.some((e) => e.type !== 'cc') && m.notes.length === 5, 'pinching changes no chord');
+  ok(m.values.p === 127 && m.values.t > 115 && evs.some((e) => e.cc === 71) && evs.some((e) => e.cc === 1), 'TURN and PINCH as CC 71 and CC 1');
+}
+
+// ---- SET UP, step 2: far, near, up, down, each by keeping still
+{
+  const S = new Space();
+  let t = 0, r;
+  const hold = (o, ms = HOLD_MS + 200) => { let last; for (const end = t + ms; t < end;) { t += 16; const x = S.step({ fingers: 5, size: 0.1, cy: 0.5, lean: 0.2, ...o }, t); if (x.taken) return x; last = x; } return last; };
+  ok(!hold({ fingers: 1 }).taken && S.now.part === 'far', 'a fist does not measure');
+  ok(hold({ size: 0.12 }).taken === 'far', 'far is taken');
+  ok(!hold({ size: 0.13 }).taken, 'near: it has to come nearer');
+  ok(hold({ size: 0.3, cy: 0.55, lean: 0.24 }).taken === 'near', 'near is taken');
+  r = hold({ size: 0.3, cy: 0.55 });
+  ok(!r.taken && r.say === 'Higher', 'up: a hand that stays where it was is not up');
+  let moving = false;
+  for (let i = 0; i < 90; i++) moving ||= !!S.step({ fingers: 5, size: 0.2, cy: 0.55 - i * 0.003, lean: 0 }, (t += 16)).taken;
+  ok(!moving, 'a hand on its way is not taken');
+  ok(hold({ cy: 0.3, size: 0.2 }).taken === 'up', 'up is taken');
+  S.step(null, (t += 16));
+  ok(!hold({ cy: 0.4, size: 0.2 }).taken, 'down: far enough below up');
+  r = hold({ cy: 0.7, size: 0.2, fingers: 3 });
+  ok(r.taken === 'down' && r.calib.far < r.calib.near && r.calib.high > 0.3 && r.calib.high < 0.33 && r.calib.low < 0.7 && r.calib.low > 0.67 && Math.abs(r.calib.turn - 0.22) < 0.03, 'all four: ' + JSON.stringify(r.calib));
+  // and it plays: up is the top, down the bottom of the filter's range
+  Object.assign(calib, r.calib);
+  const A = 16 / 9, y = (cy) => { const p = handPoints({ x: 0.5, y: 0.6, size: 0.18, roll: 0, ext: [1, 1, 1, 1, 1], spread: 0.6 }, A), f = handFeatures(p, A, 'R'); return handFeatures(p.map((q) => ({ ...q, y: q.y + cy - f.cy })), A, 'R').y; };
+  ok(y(0.3) === 1 && y(0.7) === 0 && Math.abs(y(0.5) - 0.5) < 0.02, 'the learned height is the whole range');
+  Object.assign(calib, CALIB);
+  ok(new Space().step(null, 0).k === 0, 'no hand, nothing taken');
 }
 
 // ---- the rails: every scale has places for its notes and the top root

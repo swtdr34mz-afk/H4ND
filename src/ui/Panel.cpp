@@ -71,6 +71,8 @@ constexpr float KNOB_ARC = 2.36f;    /* +-135 degrees (the glass ring) */
 constexpr float PRINT = 1.14f;
 /* the layout (panel units) */
 constexpr float SX0 = 66.0f, SX1 = 756.0f, TOP = 30.0f, TOPB = 482.0f;
+/* HEIGHT, DISTANCE / TURN, PINCH: four cells, two beside each other */
+constexpr float CCH = 103.0f, CCY[2] = {30.0f, 147.0f};
 constexpr float HX0 = 776.0f, HX1 = 1146.0f, DX0 = 1166.0f, DX1 = 1534.0f, HB = 250.0f, CY0 = 270.0f;
 constexpr float R2 = 502.0f, R2B = 866.0f;
 constexpr float FX0 = 66.0f, FX1 = 406.0f, NX0 = 426.0f, NX1 = 846.0f, OX0 = 866.0f, OX1 = 1534.0f;
@@ -514,6 +516,11 @@ struct Panel::Sensor : juce::Component
                 g.strokePath(p, juce::PathStrokeType(4.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
                 g.setColour(hc.brighter(0.6f));
                 g.strokePath(p, juce::PathStrokeType(1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                if (hi == 0 && proc.value("pOn") > 0.5f) {   /* PINCH: thumb and index finger, tied together */
+                    const float pv = (float)s.p.frame.hands[0].pinch;
+                    g.setColour(gl::VIOLET.withAlpha(0.25f + 0.7f * pv));
+                    g.drawLine({P(4), P(8)}, 1.2f + 2.4f * pv);
+                }
                 for (int t : {4, 8, 12, 16, 20}) {
                     auto c = P(t);
                     g.setColour(hc.withAlpha(0.25f));
@@ -526,7 +533,12 @@ struct Panel::Sensor : juce::Component
             const int hv = proc.valueNow[0].load();
             const auto &mh = s.p.frame.n > 0 ? s.p.frame.hands[0] : h4nd::Hand();
             if (s.p.frame.n > 0 && hv >= 0 && proc.value("hOn") > 0.5f) {
-                const float y = pic.getY() + pic.getHeight() * (float)(0.88 - 0.62 * mh.y);
+                float y = pic.getY() + pic.getHeight() * (float)(0.88 - 0.62 * mh.y);
+                if (s.p.lmCount[0] >= 21) {   /* (the palm itself: SET UP may have learned another way up and down) */
+                    y = 0.0f;
+                    for (int i : {0, 5, 9, 13, 17})
+                        y += (pic.getY() + s.p.lm[0][(size_t)i * 2 + 1] * pic.getHeight()) / 5.0f;
+                }
                 g.setGradientFill(juce::ColourGradient(C.withAlpha(0.0f), win.getX(), 0.0f, C.withAlpha(0.0f), win.getRight(), 0.0f, false));
                 juce::ColourGradient gr(C.withAlpha(0.0f), win.getX(), 0.0f, C.withAlpha(0.0f), win.getRight(), 0.0f, false);
                 gr.addColour(0.5, C.withAlpha(0.6f));
@@ -714,9 +726,9 @@ void Panel::build()
     linkLed->level = [this] { return proc.linked() ? 1.0f : 0.0f; };
     leds.push_back(linkLed);
 
-    /* ---------------- HEIGHT, DISTANCE */
-    auto ccSection = [&](float x0, const char *on, const char *cc, const char *lo, const char *hi, const char *inv, int vi, const char *title) {
-        auto *l = add<Lcd>(juce::Rectangle<float>(x0 + 18.0f, 54.0f, 334.0f, 60.0f), next());
+    /* ---------------- HEIGHT, DISTANCE, TURN, PINCH */
+    auto ccSection = [&](float x0, float y0, const char *loName, const char *hiName, const char *on, const char *cc, const char *lo, const char *hi, const char *inv, int vi, const char *title) {
+        auto *l = add<Lcd>(juce::Rectangle<float>(x0 + 16.0f, y0 + 21.0f, 150.0f, 64.0f), next());
         l->label = juce::String(title) + " CC";
         const juce::String ccId = cc, onId = on;
         l->line1 = [this, ccId] {
@@ -737,13 +749,15 @@ void Panel::build()
         };
         l->wheel = [this, ccId](int d) { proc.setParam(ccId, juce::jlimit(0.0f, 127.0f, proc.value(ccId) + (float)d)); };
         lcds.push_back(l);
-        toggle(on, 2, x0 + 42.0f, 172.0f, next())->label = juce::String(title) + " ON";
-        knob(lo, x0 + 146.0f, 172.0f, 48.0f, dfui::KS_BLACK_POINTER, next())->label = vi == 0 ? "LOW" : "FAR";
-        knob(hi, x0 + 238.0f, 172.0f, 48.0f, dfui::KS_BLACK_POINTER, next())->label = vi == 0 ? "HIGH" : "NEAR";
-        toggle(inv, 2, x0 + 326.0f, 172.0f, next())->label = "INVERT";
+        toggle(on, 2, x0 + 192.0f, y0 + 62.0f, next())->label = juce::String(title) + " ON";
+        knob(lo, x0 + 238.0f, y0 + 61.0f, 42.0f, dfui::KS_BLACK_POINTER, next())->label = loName;
+        knob(hi, x0 + 294.0f, y0 + 61.0f, 42.0f, dfui::KS_BLACK_POINTER, next())->label = hiName;
+        toggle(inv, 2, x0 + 342.0f, y0 + 62.0f, next())->label = "INVERT";
     };
-    ccSection(HX0, "hOn", "hCC", "hLo", "hHi", "hInv", 0, "HEIGHT");
-    ccSection(DX0, "dOn", "dCC", "dLo", "dHi", "dInv", 1, "DISTANCE");
+    ccSection(HX0, CCY[0], "LOW", "HIGH", "hOn", "hCC", "hLo", "hHi", "hInv", 0, "HEIGHT");
+    ccSection(DX0, CCY[0], "FAR", "NEAR", "dOn", "dCC", "dLo", "dHi", "dInv", 1, "DISTANCE");
+    ccSection(HX0, CCY[1], "LEFT", "RIGHT", "tOn", "tCC", "tLo", "tHi", "tInv", 4, "TURN");
+    ccSection(DX0, CCY[1], "OPEN", "PINCHED", "pOn", "pCC", "pLo", "pHi", "pInv", 5, "PINCH");
 
     /* ---------------- CHORD */
     auto *chord = add<Lcd>(juce::Rectangle<float>(794.0f, 296.0f, 300.0f, 82.0f), next());
@@ -1074,8 +1088,10 @@ juce::Image Panel::makeBackground(juce::Rectangle<float> area, float sc)
         const juce::Colour P = col::PRINT, PS = col::PRINT_SOFT;
         auto frame = [&](juce::Rectangle<float> r, const juce::String &name) { gl::frame(g, r, name, gl::CYAN, 13.0f); };
         frame({SX0, TOP, SX1 - SX0, TOPB - TOP}, "SENSOR");
-        frame({HX0, TOP, HX1 - HX0, HB - TOP}, "HEIGHT");
-        frame({DX0, TOP, DX1 - DX0, HB - TOP}, "DISTANCE");
+        frame({HX0, CCY[0], HX1 - HX0, CCH}, "HEIGHT");
+        frame({DX0, CCY[0], DX1 - DX0, CCH}, "DISTANCE");
+        frame({HX0, CCY[1], HX1 - HX0, CCH}, "TURN");
+        frame({DX0, CCY[1], DX1 - DX0, CCH}, "PINCH");
         frame({HX0, CY0, DX1 - HX0, TOPB - CY0}, "CHORD");
         frame({FX0, R2, FX1 - FX0, R2B - R2}, "FREEZE");
         frame({NX0, R2, NX1 - NX0, R2B - R2}, "HANDS");
@@ -1093,17 +1109,14 @@ juce::Image Panel::makeBackground(juce::Rectangle<float> area, float sc)
 
         /* SENSOR */
 
-        /* HEIGHT / DISTANCE */
-        for (int s = 0; s < 2; ++s) {
-            const float x0 = s == 0 ? HX0 : DX0;
-            text(g, "ON", x0 + 42.0f, 130.0f, 11.5f, P);
-            text(g, s == 0 ? "LOW" : "FAR", x0 + 146.0f, 132.0f, 12.0f, P);
-            text(g, s == 0 ? "HIGH" : "NEAR", x0 + 238.0f, 132.0f, 12.0f, P);
-            text(g, "INVERT", x0 + 326.0f, 130.0f, 11.5f, P, true, 70.0f);
-            g.setColour(P.withAlpha(0.8f));
-            ticks(x0 + 146.0f, 172.0f, 30.0f);
-            ticks(x0 + 238.0f, 172.0f, 30.0f);
-            text(g, s == 0 ? "THE HAND'S HEIGHT" : "HOW NEAR THE HAND IS", x0 + 185.0f, 226.0f, 10.0f, PS, true, 300.0f);
+        /* HEIGHT, DISTANCE, TURN, PINCH */
+        static const char *ends[4][2] = {{"LOW", "HIGH"}, {"FAR", "NEAR"}, {"LEFT", "RIGHT"}, {"OPEN", "PINCHED"}};
+        for (int s = 0; s < 4; ++s) {
+            const float x0 = s % 2 == 0 ? HX0 : DX0, y = CCY[s / 2] + 24.0f;
+            text(g, "ON", x0 + 192.0f, y, 10.5f, P, true, 40.0f);
+            text(g, ends[s][0], x0 + 238.0f, y, 10.5f, P, true, 50.0f);
+            text(g, ends[s][1], x0 + 294.0f, y, 10.5f, P, true, 58.0f);
+            text(g, "INVERT", x0 + 342.0f, y, 10.5f, P, true, 50.0f);
         }
 
         /* CHORD */
@@ -1210,8 +1223,10 @@ std::vector<szoom::Section> Panel::zoomSections() const
         v.push_back({area.expanded(0.0f, 2.0f).withTrimmedTop(-8.0f), szoom::tabFor(name, f, area.getX() + 20.0f, area.getY() - 9.0f, 18.0f)});
     };
     add({SX0, TOP, SX1 - SX0, TOPB - TOP}, "SENSOR");
-    add({HX0, TOP, HX1 - HX0, HB - TOP}, "HEIGHT");
-    add({DX0, TOP, DX1 - DX0, HB - TOP}, "DISTANCE");
+    add({HX0, CCY[0], HX1 - HX0, CCH}, "HEIGHT");
+    add({DX0, CCY[0], DX1 - DX0, CCH}, "DISTANCE");
+    add({HX0, CCY[1], HX1 - HX0, CCH}, "TURN");
+    add({DX0, CCY[1], DX1 - DX0, CCH}, "PINCH");
     add({HX0, CY0, DX1 - HX0, TOPB - CY0}, "CHORD");
     add({FX0, R2, FX1 - FX0, R2B - R2}, "FREEZE");
     add({NX0, R2, NX1 - NX0, R2B - R2}, "HANDS");

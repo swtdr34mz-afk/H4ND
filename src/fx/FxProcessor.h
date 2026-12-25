@@ -77,7 +77,7 @@ private:
     h4nd::FxParams read() const;
     std::map<juce::String, std::atomic<float> *> raw;
     struct Fast {
-        std::atomic<float> *dest[3], *from[3], *to[3], *filter, *reso, *reverb, *time, *fist, *over, *stay, *smooth, *out, *freeze, *hand;
+        std::atomic<float> *dest[h4nd::MOVES], *from[h4nd::MOVES], *to[h4nd::MOVES], *filter, *reso, *reverb, *time, *fist, *over, *stay, *smooth, *out, *freeze, *hand;
     } f{};
     h4nd::FxEngine engine;
     std::atomic<bool> engineReset{false};

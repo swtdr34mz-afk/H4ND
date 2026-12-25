@@ -45,6 +45,8 @@
 <footer id="hud" class="ui">
   <div class="card" id="cH"><small>HEIGHT</small><b id="cHname">CUTOFF · CC 74</b><div class="bar"><i id="cHbar"></i></div><em id="cHval">–</em></div>
   <div class="card" id="cD"><small>DISTANCE</small><b id="cDname">VOLUME · CC 7</b><div class="bar"><i id="cDbar"></i></div><em id="cDval">–</em></div>
+  <div class="card" id="cT" hidden><small>TURN</small><b id="cTname">RESONANCE · CC 71</b><div class="bar"><i id="cTbar"></i></div><em id="cTval">–</em></div>
+  <div class="card" id="cP" hidden><small>PINCH</small><b id="cPname">MOD · CC 1</b><div class="bar"><i id="cPbar"></i></div><em id="cPval">–</em></div>
   <div class="card wide" id="cC"><small>FINGERS · CHORD</small><b id="cCname">–</b><em id="cCnotes">open your hand</em></div>
   <button class="card freeze" id="cF" title="FREEZE by hand (space)"><small>FIST · FREEZE</small><b id="cFtext">HOLD</b><em id="cFstate">make a fist</em></button>
   <div class="card" id="c2"><small>HAND 2</small><b id="c2name">MOD · RESONANCE</b><div class="bar"><i id="c2bar"></i></div><em id="c2val">–</em></div>
@@ -64,6 +66,7 @@
       <li><b>Side</b><span>the chord's root</span></li>
       <li><b>Fingers</b><span>chord</span></li>
       <li><b>Fist</b><span>freeze</span></li>
+      <li><b>Turn, pinch</b><span>two more knobs</span></li>
     </ul>
     <div class="go">
       <button class="btn primary" id="startCam">START CAMERA</button>
@@ -90,6 +93,7 @@
     <button class="x" data-close="setup" title="Close">×</button>
     <ol class="su-steps"><li data-s="1">CAMERA</li><li data-s="2">YOUR SPACE</li><li data-s="3">WHERE TO</li></ol>
     <div id="suSpace">
+      <div id="suPlaces"><i>FAR</i><i>NEAR</i><i>UP</i><i>DOWN</i></div>
       <h2 id="suTitle">FAR</h2>
       <p id="suText"></p>
       <div class="su-hold"><i id="suBar"></i></div>
@@ -126,7 +130,9 @@
           nearer is louder. <b>Side</b>: the chord's root, on the scale (the rails at the bottom). <b>Fingers</b>: the
           chord, one finger one note, two a fifth, three a triad, four a seventh, five a ninth. <b>Fist</b>: FREEZE,
           everything stays as it is while the fist is closed (or LATCH: a fist on, a fist off). A thumb alone counts as
-          a fist. A <b>second hand</b> plays two more CCs: ADVANCED, TWO HANDS.</p>
+          a fist. Two more, off to start with: <b>Turn</b>, the hand leans left or right like the needle of a meter, and
+          <b>Pinch</b>, thumb and index finger come together. Switch them on in the plugin, or in ADVANCED, MAP.
+          A <b>second hand</b> plays two more CCs: ADVANCED, TWO HANDS.</p>
         <h3>Hardware</h3>
         <p>SET UP, WHERE TO, a hardware synth: pick its MIDI port. ADVANCED, MAP sets what plays: the CCs, their ranges, the scale and the key,
           the range in octaves, FREEZE.</p>
@@ -139,7 +145,7 @@
           The hand goes on playing while your DAW covers this window (do not minimise it).</p>
         <h3>Good tracking</h3>
         <p>Light on your hand, not behind it. Hand and forearm in the picture, palm to the camera. Arm's length works
-          best. SET UP once for your room. The number at the top should say 30 or more: a dark room makes many cameras slow.</p>
+          best. SET UP once for your room: far, near, up, down, and it knows your reach. The number at the top should say 30 or more: a dark room makes many cameras slow.</p>
         <h3>Keys</h3>
         <p><kbd>F</kbd> stage &amp; full screen · <kbd>C</kbd> camera view · <kbd>Space</kbd> freeze ·
           <kbd>D</kbd> demo · <kbd>M</kbd> map · <kbd>Esc</kbd> close</p>

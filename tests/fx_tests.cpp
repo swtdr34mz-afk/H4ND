@@ -215,6 +215,31 @@ int main(int argc, char **argv)
             const float a = rms(s.l, (size_t)(sr * 1.3f), (size_t)(sr * 1.5f)), b = rms(s.l, (size_t)(sr * 5), s.l.size());
             CHECK(a > 0.003f && b < a * 0.2f, "REVERB: a tail that ends (%.4f, then %.5f)", a, b);
         }
+        {
+            /* TURN on PAN: the hand leans left, then right; PINCH on REVERB: only while thumb and finger are together */
+            FxParams q = p;
+            q.dest = {{0, 0, 0, (int)Dest::Pan, 0}};
+            auto lean = [&](float turn) {
+                FxEngine e; e.prepare(sr);
+                Sig s = pad(sr, 2.0f);
+                play(e, s, q, [&](float) { FxHand h = at(0.5f, 0.5f, 0.5f, 0.0f); h.pos[3] = turn; return h; }, sr);
+                return std::pair<float, float>(rms(s.l, (size_t)sr, s.l.size()), rms(s.r, (size_t)sr, s.r.size()));
+            };
+            const auto l = lean(0.0f), m = lean(0.5f), r = lean(1.0f);
+            CHECK(l.first > l.second * 4.0f && r.second > r.first * 4.0f && std::fabs(m.first - m.second) < 0.1f * m.first,
+                  "TURN pans: left %.3f/%.3f, middle %.3f/%.3f, right %.3f/%.3f", l.first, l.second, m.first, m.second, r.first, r.second);
+            q.dest = {{0, 0, 0, 0, (int)Dest::Reverb}};
+            q.reverb = 0.0f;
+            auto tail = [&](float pinch) {
+                FxEngine e; e.prepare(sr);
+                Sig s = pad(sr, 3.0f);
+                for (size_t i = (size_t)(sr * 1.5f); i < s.l.size(); ++i) s.l[i] = s.r[i] = 0.0f;
+                play(e, s, q, [&](float) { FxHand h = at(0.5f, 0.5f, 0.5f, 0.0f); h.pos[4] = pinch; return h; }, sr);
+                return rms(s.l, (size_t)(sr * 1.7f), (size_t)(sr * 2.0f));
+            };
+            const float dry = tail(0.0f), wet = tail(1.0f);
+            CHECK(wet > 0.003f && dry < wet * 0.05f, "PINCH opens the reverb: %.5f open, %.4f pinched", dry, wet);
+        }
         for (int block : {1, 7, 64, 1024, 4096}) {
             FxEngine e; e.prepare(sr);
             Sig s = pad(sr, 0.6f);

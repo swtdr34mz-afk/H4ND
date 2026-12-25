@@ -5,10 +5,12 @@
 // mirrored already; from a plain webcam its "Left" is the player's right hand (swap: the app's L/R switch).
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
-export const X0 = 0.12, XW = 0.76, Y0 = 0.88, YH = 0.62;
+export const X0 = 0.12, XW = 0.76;
 
-// calibration: how big the palm looks far away and near (as a share of the picture's height). CALIBRATE sets them.
-export const calib = { far: 0.1, near: 0.32 };
+// what SET UP learns: how big the palm looks far away and near, where the player's hand is up and down (y in the picture, 0 on
+// top), and how the hand leans by itself (rad, to the right)
+export const CALIB = { far: 0.1, near: 0.32, high: 0.26, low: 0.88, turn: 0 };
+export const calib = { ...CALIB };
 
 // ---- fingers: out or folded. Learned from photos of 6300 real hands (webcams, 220 people, bright, dark, from the back,
 // turned) whose fingers were counted by people: a weighted sum of what a finger looks like, in the picture (2D) and in
@@ -84,10 +86,37 @@ export function palmOf(P) {
   return C;
 }
 // the palm's centre and size as what plays. The edges of the picture are where tracking gets lost (and the fingers
-// stick out above the palm): 12 to 88 % of the width, and 88 % down to 26 % of the height, are the whole range
+// stick out above the palm): 12 to 88 % of the width, and 88 % down to 26 % of the height until SET UP knows better, are
+// the whole range
 export const place = (C, S, aspect) => ({
-  x: clamp01((C.x / aspect - X0) / XW), y: clamp01((Y0 - C.y) / YH), dist: distOf(S), size: S, cx: C.x / aspect, cy: C.y,
+  x: clamp01((C.x / aspect - X0) / XW), y: clamp01((calib.low - C.y) / Math.max(0.2, calib.low - calib.high)), dist: distOf(S), size: S, cx: C.x / aspect, cy: C.y,
 });
+
+// ---- TURN: how far the hand leans, like the needle of a meter: 0 left, 0.5 as it stands by itself (SET UP learns that:
+// a forearm hardly ever comes straight up), 1 right. A few degrees in the middle do nothing, so a calm hand rests there.
+// Works with a fist too. null: the hand points at the camera, there is nothing to measure
+export const TURN_WAY = 0.68, TURN_REST = 0.06;   // rad
+export function leanOf(P, S) {
+  let x = -P[0].x, y = -P[0].y;
+  for (const i of [5, 9, 13, 17]) { x += P[i].x / 4; y += P[i].y / 4; }
+  return Math.hypot(x, y) < 0.45 * S ? null : Math.atan2(x, -y);
+}
+export function turnOf(lean) {
+  let a = lean - calib.turn;
+  if (a > Math.PI) a -= 2 * Math.PI; else if (a < -Math.PI) a += 2 * Math.PI;
+  return clamp01(0.5 + (Math.sign(a) * Math.max(0, Math.abs(a) - TURN_REST)) / (2 * TURN_WAY));
+}
+
+// ---- PINCH: thumb and index finger together: 0 open, 1 touching. Between their tips in palms, the picture's way and
+// the 3D's in the middle; on the real hands 0.12 .. 0.29 when they touch and 0.75 or more in an open hand
+export function pinchOf(P, W) {
+  const len3 = (Q, a, b) => Math.hypot(Q[a].x - Q[b].x, Q[a].y - Q[b].y, (Q[a].z || 0) - (Q[b].z || 0));
+  const palm = Math.max(len3(W, 0, 9), len3(W, 0, 5), 1.05 * len3(W, 0, 17), 1.35 * len3(W, 5, 17)) / 1.08 + 1e-6;
+  const d = (Math.hypot(P[4].x - P[8].x, P[4].y - P[8].y) / sizeOf(P) + len3(W, 4, 8) / palm) / 2;
+  return clamp01((0.7 - d) / 0.44);
+}
+// the other three fingers show that it is meant: with them folded too it is a fist on its way
+export const pinches = (ext) => ext[2] + ext[3] + ext[4] >= 2;
 
 function spreadOf(P) {   // index to pinky, for the pictures
   const v1 = { x: P[8].x - P[5].x, y: P[8].y - P[5].y }, v2 = { x: P[20].x - P[17].x, y: P[20].y - P[17].y };
@@ -98,8 +127,9 @@ function spreadOf(P) {   // index to pinky, for the pictures
 export function handFeatures(pts, aspect, side, world = null) {
   const P = pts.map((p) => ({ x: p.x * aspect, y: p.y }));   // (distances in units of the picture's height)
   const m = sure(P, world || P);
-  const ext = stretched(m);
-  return { side, ...place(palmOf(P), sizeOf(P), aspect), fist: fistOf(m), fingers: countOf(ext), ext, spread: spreadOf(P) };
+  const ext = stretched(m), S = sizeOf(P), lean = leanOf(P, S);
+  return { side, ...place(palmOf(P), S, aspect), fist: fistOf(m), fingers: countOf(ext), ext, spread: spreadOf(P),
+    lean: lean || 0, turn: lean === null ? 0.5 : turnOf(lean), pinch: pinches(ext) ? pinchOf(P, world || P) : 0 };
 }
 
 // ---- the One Euro filter (Casiez, Roussel, Vogel): calm when the hand is still, quick when it moves
@@ -119,6 +149,7 @@ export class Euro {
 export const KEEP_MS = 300;      // a hand not seen this long is a new one when it comes back
 export const SETTLE_MS = 50;     // a finger count held this long counts ...
 export const ZERO_MS = 130;      // ... no finger at all: longer, a fist gets there first (it freezes the chord)
+const PINCH_BACK = 130;          // ms
 const DOUBT = 0.02;              // s
 const MOVING = 2.5;              // fingers folding or opening faster than this (a second): wait for where they stop
 const MOVING_MS = 130;           // ... but not longer than this
@@ -145,7 +176,7 @@ export class HandTracks {
     for (const p of pairs) if (!p.k.now && !p.s.k) { p.k.now = p.s; p.s.k = p.k; }
     for (const s of seen) if (!s.k) {
       const k = { id: this.next++, born: now, frames: 0, vote: 0, seen: now - 16, side: s.h.side, ext: null, count: -1, raw: -1, rawAt: now, curl: -1, now: s,
-        fx: new Euro(3.5, 22), fy: new Euro(3.5, 22), fs: new Euro(1.8, 12), pts: Array.from({ length: 42 }, () => new Euro(3, 18)) };
+        fx: new Euro(3.5, 22), fy: new Euro(3.5, 22), fs: new Euro(1.8, 12), ft: new Euro(2.5, 6), fp: new Euro(3, 8), lean: 0, turn: 0.5, pinch: 0, was: [], pts: Array.from({ length: 42 }, () => new Euro(3, 18)) };
       s.k = k;
       this.t.push(k);
     }
@@ -184,7 +215,23 @@ export class HandTracks {
     // where it is
     const c = { x: k.fx.run(C.x, dt), y: k.fy.run(C.y, dt) };
     const size = Math.exp(k.fs.run(Math.log(S), dt));
+    // how it leans, and thumb and index finger
+    const lean = leanOf(P, S);
+    if (lean !== null) { k.lean = lean; k.turn = k.ft.run(turnOf(lean), dt); }
+    k.pinch = this.pinch(k, pinchOf(P, h.world || P), fist, now);
     const pts = h.pts.map((p, i) => ({ x: k.pts[i * 2].run(p.x, dt), y: k.pts[i * 2 + 1].run(p.y, dt), z: 0 }));
-    return { id: k.id, frames: k.frames, age: now - k.born, pts, side: k.side, f: { side: k.side, ...place(c, size, aspect), fist, fingers: k.count, ext: [...k.ext], spread: spreadOf(P) } };
+    return { id: k.id, frames: k.frames, age: now - k.born, pts, side: k.side, f: { side: k.side, ...place(c, size, aspect), fist, fingers: k.count, ext: [...k.ext], spread: spreadOf(P), lean: k.lean, turn: k.turn, pinch: k.fp.run(k.pinch, dt) } };
+  }
+
+  // a closing hand brings thumb and index finger together as well: then the pinch stays what it was a moment before the
+  // other fingers folded. (So a pinch can be frozen: pinch, then close the hand)
+  pinch(k, v, fist, now) {
+    if (pinches(k.ext)) {
+      k.was.push([now, v]);
+      while (k.was.length > 1 && now - k.was[0][0] > PINCH_BACK) k.was.shift();
+      return v;
+    }
+    if (k.was.length) { k.pinch = k.was[0][1]; k.was = []; }
+    return fist > 0.45 ? k.pinch : Math.min(v, k.pinch);
   }
 }

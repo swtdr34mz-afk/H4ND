@@ -15,12 +15,18 @@ static const swtd::TipText kFxTips[] = {
     {"HEIGHT MOVES", "What your hand moves when it goes up and down. Click to choose."},
     {"DISTANCE MOVES", "What your hand moves when it comes near or goes away. Click to choose."},
     {"SIDE MOVES", "What your hand moves when it goes left and right. Click to choose."},
+    {"TURN MOVES", "What your hand moves when it leans left and right, like the needle of a meter. Works with a fist too. Click to choose."},
+    {"PINCH MOVES", "What your hand moves when thumb and index finger come together, the other fingers open. Click to choose."},
     {"HEIGHT FROM", "Where it stands with the hand at the bottom. More than TO: the other way round."},
     {"HEIGHT TO", "Where it stands with the hand at the top."},
     {"DISTANCE FROM", "Where it stands with the hand far away."},
     {"DISTANCE TO", "Where it stands with the hand near."},
     {"SIDE FROM", "Where it stands with the hand on the left."},
     {"SIDE TO", "Where it stands with the hand on the right."},
+    {"TURN FROM", "Where it stands with the hand leaning left. Half way: the hand as it stands by itself."},
+    {"TURN TO", "Where it stands with the hand leaning right."},
+    {"PINCH FROM", "Where it stands with the hand open."},
+    {"PINCH TO", "Where it stands with thumb and index finger together."},
     {"FIST", "What a fist does: FREEZE holds the sound while it is closed, MUTE cuts it."},
     {"FREEZE", "Freezes the sound by hand, until you click again. The height still plays its filter."},
     {"PLAY OVER FREEZE", "On: the track goes on over the frozen sound. Off: the frozen sound stands alone."},
@@ -32,7 +38,7 @@ static const swtd::TipText kFxTips[] = {
     {"HAND GONE", "LET GO: the track is as it was without a hand. STAY: everything stays where the hand left it."},
     {"HAND", "Which hand plays. The app tracks one hand, two under ADVANCED."},
     {"OUTPUT", "The level after everything."},
-    {"SENSOR", "Your hand as the H4ND app sees it."},
+    {"SENSOR", "Your hand as the H4ND app sees it, how it leans, and how near thumb and index finger are."},
     {"OPEN H4ND", "Opens the app with the camera in your browser (Chrome or Edge)."},
     {"PRESET", "INIT and three examples to learn from, and your own."},
     {"SAVE", "Saves how your hand plays as a preset of yours."},
@@ -315,12 +321,12 @@ struct Panel::Row : Ctl {
     void paint(juce::Graphics &g) override
     {
         auto r = getLocalBounds().toFloat();
-        label(g, txt, r.removeFromRight(92.0f), 17.0f, here > 0.5f ? ICE : SOFT, juce::Justification::centredRight);
-        gl::bar(g, r.withSizeKeepingCentre(r.getWidth(), 13.0f), juce::jmax(0.0f, shown), here > 0.5f ? gl::CYAN : SOFT.withAlpha(0.6f));
+        label(g, txt, r.removeFromTop(26.0f), 18.0f, here > 0.5f ? ICE : SOFT, juce::Justification::centredLeft);
+        gl::bar(g, r.withTrimmedTop(4.0f).withHeight(13.0f), juce::jmax(0.0f, shown), here > 0.5f ? gl::CYAN : SOFT.withAlpha(0.6f));
     }
     void tick() override
     {
-        static const char *id[3] = {"hDest", "dDest", "xDest"};
+        static const char *id[h4nd::MOVES] = {"hDest", "dDest", "xDest", "tDest", "pDest"};
         const int d = (int)proc.value(id[s]);
         const float val = d > 0 ? proc.now[(size_t)d].load() : 0.0f, h = proc.presence.load();
         const auto t = meaning(d, val, (int)proc.value("filter"));
@@ -356,39 +362,43 @@ struct Panel::Sensor : Ctl {
         g.setColour(C.withAlpha(fz ? 0.8f : 0.28f));
         g.drawRoundedRectangle(b, 6.0f, fz ? 1.8f : 1.0f);
         g.setColour(Colour(0xff0f2a30).withAlpha(0.75f));
+        const float gh = b.getHeight() - (st >= 2 ? GAUGES : 0.0f);   /* (not behind the gauges) */
         for (int i = 1; i < 6; ++i)
-            g.drawHorizontalLine((int)(b.getY() + b.getHeight() * (float)i / 6.0f), b.getX() + 4.0f, b.getRight() - 4.0f);
+            g.drawHorizontalLine((int)(b.getY() + gh * (float)i / 6.0f), b.getX() + 4.0f, b.getRight() - 4.0f);
         for (int i = 1; i < 8; ++i)
-            g.drawVerticalLine((int)(b.getX() + b.getWidth() * (float)i / 8.0f), b.getY() + 4.0f, b.getBottom() - 4.0f);
+            g.drawVerticalLine((int)(b.getX() + b.getWidth() * (float)i / 8.0f), b.getY() + 4.0f, b.getY() + gh - 4.0f);
         if (st == 0) {
-            gl::dotText(g, "ALL 8 PLACES TAKEN", b.withTrimmedBottom(50.0f), 19.0f, gl::AMBER);
-            label(g, "H4ND reaches eight plugins at once. Close one H4ND FX or LINK.", b.withTrimmedTop(50.0f), 17.0f);
+            gl::dotText(g, "ALL 8 PLACES TAKEN", b.withTrimmedBottom(60.0f), 18.0f, gl::AMBER);
+            label(g, "H4ND reaches eight plugins at once.", b.withTrimmedTop(40.0f), 16.0f);
+            label(g, "Close one H4ND FX or H4ND LINK.", b.withTrimmedTop(90.0f), 16.0f);
             return;
         }
         if (st == 1) {
-            gl::dotText(g, "YOUR HAND IS THREE STEPS AWAY", b.withHeight(70.0f).translated(0.0f, 14.0f), 17.0f, gl::CYAN);
-            static const char *steps[3][2] = {{"Click OPEN H4ND", "The camera app opens in your browser: Chrome or Edge."},
-                                              {"START CAMERA", "Allow the camera. Show your hand far, then near."},
-                                              {"CONNECT", "Chrome asks once whether it may reach this plugin: allow it."}};
+            gl::dotText(g, "YOUR HAND IS THREE STEPS AWAY", b.withHeight(60.0f).translated(0.0f, 10.0f), 15.0f, gl::CYAN);
+            static const char *steps[3][3] = {{"Click OPEN H4ND", "The camera app opens in your", "browser: Chrome or Edge."},
+                                              {"START CAMERA", "Allow the camera, then show it", "where your hand plays."},
+                                              {"CONNECT", "Chrome asks once whether it may", "reach this plugin: allow it."}};
             for (int i = 0; i < 3; ++i) {
-                auto r = R(b.getX() + 40.0f, b.getY() + 98.0f + 82.0f * (float)i, b.getWidth() - 70.0f, 66.0f);
+                auto r = R(b.getX() + 38.0f, b.getY() + 78.0f + 94.0f * (float)i, b.getWidth() - 56.0f, 78.0f);
                 auto n = r.removeFromLeft(46.0f).withSizeKeepingCentre(42.0f, 42.0f);
                 juce::Path c;
                 c.addEllipse(n);
                 gl::glowStroke(g, c, VIOLET.withAlpha(0.9f), 1.5f);
                 gl::dotText(g, juce::String(i + 1), n, 17.0f, VIOLET);
                 r.removeFromLeft(18.0f);
-                label(g, steps[i][0], r.removeFromTop(34.0f), 20.0f, juce::Colours::white, juce::Justification::bottomLeft);
-                label(g, steps[i][1], r, 15.0f, SOFT, juce::Justification::centredLeft);
+                label(g, steps[i][0], r.removeFromTop(32.0f), 20.0f, juce::Colours::white, juce::Justification::centredLeft);
+                label(g, steps[i][1], r.removeFromTop(21.0f), 16.0f, SOFT, juce::Justification::centredLeft);
+                label(g, steps[i][2], r.removeFromTop(21.0f), 16.0f, SOFT, juce::Justification::centredLeft);
             }
             return;
         }
         const auto s = proc.seen();
         const float asp = juce::jlimit(0.5f, 3.0f, s.p.aspect);
-        auto pic = b.reduced(10.0f, 16.0f);
+        auto pic = b.withTrimmedBottom(GAUGES).reduced(8.0f, 8.0f);
         pic = pic.getWidth() / pic.getHeight() > asp ? pic.withSizeKeepingCentre(pic.getHeight() * asp, pic.getHeight()) : pic.withSizeKeepingCentre(pic.getWidth(), pic.getWidth() / asp);
         if (st == 2) {
-            gl::dotText(g, "SHOW YOUR HAND", b, 21.0f, C);
+            gl::dotText(g, "SHOW YOUR HAND", b.withTrimmedBottom(GAUGES), 21.0f, C);
+            gauges(g, b, nullptr, C);
             return;
         }
         static const int bones[21][2] = {{0, 1}, {1, 2}, {2, 3}, {3, 4}, {0, 5}, {5, 6}, {6, 7}, {7, 8}, {5, 9}, {9, 10}, {10, 11}, {11, 12}, {9, 13}, {13, 14}, {14, 15}, {15, 16}, {13, 17}, {0, 17}, {17, 18}, {18, 19}, {19, 20}};
@@ -400,7 +410,9 @@ struct Panel::Sensor : Ctl {
             const Colour c = plays ? C : SOFT.withAlpha(0.6f);
             auto P = [&](int i) { return juce::Point<float>(pic.getX() + s.p.lm[(size_t)hi][(size_t)i * 2] * pic.getWidth(), pic.getY() + s.p.lm[(size_t)hi][(size_t)i * 2 + 1] * pic.getHeight()); };
             if (plays) {   /* its height, right across */
-                const float y = pic.getY() + pic.getHeight() * (float)(0.88 - 0.62 * s.p.frame.hands[(size_t)hi].y);
+                float y = 0.0f;
+                for (int i : {0, 5, 9, 13, 17})
+                    y += P(i).y / 5.0f;
                 juce::ColourGradient gr(C.withAlpha(0.0f), b.getX(), 0.0f, C.withAlpha(0.0f), b.getRight(), 0.0f, false);
                 gr.addColour(0.5, C.withAlpha(0.6f));
                 g.setGradientFill(gr);
@@ -424,8 +436,71 @@ struct Panel::Sensor : Ctl {
                 g.fillEllipse(R(5.0f, 5.0f).withCentre(P(t)));
             }
         }
+        const h4nd::Hand *main = nullptr;
+        for (int hi = 0; hi < s.p.frame.n && hi < 2; ++hi)
+            if (main == nullptr && (want == 0 || s.p.frame.hands[(size_t)hi].side == (want == 1 ? 'L' : 'R')))
+                main = &s.p.frame.hands[(size_t)hi];
+        gauges(g, b, main, C);
         if (fz)
-            gl::dotText(g, "FROZEN", b.withHeight(46.0f).translated(0.0f, 4.0f), 21.0f, ICE);
+            gl::dotText(g, "FROZEN", b.withHeight(40.0f).translated(0.0f, 2.0f), 19.0f, ICE);
+    }
+
+    /* below the picture: how the hand leans (a needle), and how near thumb and index finger are (two fingertips) */
+    static constexpr float GAUGES = 118.0f;
+    void gauges(juce::Graphics &g, R b, const h4nd::Hand *h, Colour C) const
+    {
+        const auto area = b.removeFromBottom(GAUGES);
+        g.setColour(C.withAlpha(0.22f));
+        g.fillRect(area.getX() + 8.0f, area.getY(), area.getWidth() - 16.0f, 1.0f);
+        g.fillRect(area.getCentreX(), area.getY() + 10.0f, 1.0f, area.getHeight() - 20.0f);
+        const bool tOn = proc.value("tDest") > 0.5f, pOn = proc.value("pDest") > 0.5f;
+        auto left = area.withTrimmedRight(area.getWidth() * 0.5f), right = area.withTrimmedLeft(area.getWidth() * 0.5f);
+        label(g, "TURN", left.withHeight(22.0f).translated(0.0f, 6.0f), 14.0f, tOn ? gl::TEXT : SOFT);
+        label(g, "PINCH", right.withHeight(22.0f).translated(0.0f, 6.0f), 14.0f, pOn ? gl::TEXT : SOFT);
+        {
+            const auto c = juce::Point<float>(left.getCentreX(), left.getBottom() - 14.0f);
+            const float rad = 66.0f, way = 1.05f;
+            const float v = h != nullptr ? (float)h->turn : 0.5f;
+            for (int i = 0; i <= 24; ++i) {
+                const float t = (float)i / 24.0f, a = (t - 0.5f) * 2.0f * way;
+                const bool lit = h != nullptr && (v >= 0.5f ? t >= 0.5f && t <= v + 0.001f : t <= 0.5f && t >= v - 0.001f);
+                const bool big = i % 6 == 0;
+                g.setColour((lit ? VIOLET : C).withAlpha(lit ? 0.95f : big ? 0.5f : 0.25f));
+                g.drawLine({c.getPointOnCircumference(rad - (big ? 10.0f : 7.0f), a), c.getPointOnCircumference(rad, a)}, lit ? 2.4f : 1.4f);
+            }
+            if (h != nullptr) {
+                const float a = (v - 0.5f) * 2.0f * way;
+                const juce::Line<float> n(c.getPointOnCircumference(10.0f, a), c.getPointOnCircumference(rad - 15.0f, a));
+                g.setColour(VIOLET.withAlpha(0.22f));
+                g.drawLine(n, 7.0f);
+                g.setColour(juce::Colours::white.withAlpha(0.95f));
+                g.drawLine(n, 2.0f);
+            }
+            g.setColour((h != nullptr ? VIOLET : SOFT).withAlpha(0.8f));
+            g.fillEllipse(R(9.0f, 9.0f).withCentre(c));
+        }
+        {
+            const float v = h != nullptr ? (float)h->pinch : 0.0f, y = right.getCentreY() + 14.0f, cx = right.getCentreX();
+            const float gap = 9.0f + 56.0f * (1.0f - v);
+            /* the way they go */
+            g.setColour(C.withAlpha(0.25f));
+            for (int i = -6; i <= 6; ++i)
+                g.fillRect(cx + 11.0f * (float)i - 0.7f, y + 21.0f, 1.4f, i % 6 == 0 ? 9.0f : 5.0f);
+            if (h != nullptr) {
+                g.setColour(VIOLET.withAlpha(0.15f + 0.75f * v));
+                g.drawLine(cx - gap, y, cx + gap, y, 1.5f + 2.5f * v);
+            }
+            for (float sd : {-1.0f, 1.0f}) {
+                const R tip = R(20.0f, 20.0f).withCentre({cx + sd * gap, y});
+                const Colour tc = h != nullptr ? (v > 0.02f ? VIOLET : C) : SOFT.withAlpha(0.5f);
+                g.setColour(tc.withMultipliedAlpha(0.22f));
+                g.fillEllipse(tip.expanded(4.0f + 5.0f * v));
+                g.setColour(tc.withMultipliedAlpha(0.9f));
+                g.drawEllipse(tip.reduced(1.0f), 1.6f);
+                g.setColour(juce::Colours::white.withAlpha(h != nullptr ? 0.9f : 0.3f));
+                g.fillEllipse(tip.reduced(6.5f));
+            }
+        }
     }
     void tick() override
     {
@@ -440,9 +515,11 @@ struct Panel::Sensor : Ctl {
 };
 
 /* ---- the layout */
-static const R SENSOR{20.0f, 74.0f, 580.0f, 452.0f}, ROWS[4] = {{620.0f, 74.0f, 560.0f, 104.0f}, {620.0f, 190.0f, 560.0f, 104.0f}, {620.0f, 306.0f, 560.0f, 104.0f}, {620.0f, 422.0f, 560.0f, 104.0f}},
-    SOUND{20.0f, 542.0f, 1160.0f, 124.0f};
-static const char *TITLES[4] = {"HEIGHT", "DISTANCE", "SIDE", "FIST"};
+static const R SENSOR{20.0f, 74.0f, 456.0f, 452.0f}, SOUND{20.0f, 542.0f, 1160.0f, 124.0f};
+/* six cells, two beside each other: the five moves, and the fist */
+static constexpr float CELL_W = 338.0f, CELL_H = 142.0f;
+static R cell(int i) { return {492.0f + 350.0f * (float)(i % 2), 74.0f + 155.0f * (float)(i / 2), CELL_W, CELL_H}; }
+static const char *TITLES[h4nd::MOVES + 1] = {"HEIGHT", "DISTANCE", "SIDE", "TURN", "PINCH", "FIST"};
 
 Panel::Panel(FxProcessor &p) : proc(p)
 {
@@ -464,30 +541,30 @@ Panel::Panel(FxProcessor &p) : proc(p)
 
     /* the hand */
     keep(add<Sensor>(proc, R{SENSOR.getX() + 16.0f, SENSOR.getY() + 20.0f, SENSOR.getWidth() - 32.0f, 370.0f}));
-    auto *op = keep(add<Push>(nullptr, "OPEN H4ND", "OPEN H4ND", R{SENSOR.getRight() - 216.0f, SENSOR.getBottom() - 52.0f, 200.0f, 40.0f}));
+    auto *op = keep(add<Push>(nullptr, "OPEN H4ND", "OPEN H4ND", R{SENSOR.getRight() - 172.0f, SENSOR.getBottom() - 52.0f, 156.0f, 40.0f}));
     op->dots = true;
     op->size = 14.0f;
     op->primary = [this] { return !proc.linked(); };
     op->click = [this] { open(); };
 
     /* what it does */
-    static const char *ids[3] = {"h", "d", "x"};
-    static const char *ends[3][2] = {{"BOTTOM", "TOP"}, {"FAR", "NEAR"}, {"LEFT", "RIGHT"}};
-    for (int s = 0; s < 3; ++s) {
+    static const char *ids[h4nd::MOVES] = {"h", "d", "x", "t", "p"};
+    static const char *ends[h4nd::MOVES][2] = {{"BOTTOM", "TOP"}, {"FAR", "NEAR"}, {"LEFT", "RIGHT"}, {"LEFT", "RIGHT"}, {"OPEN", "PINCHED"}};
+    for (int s = 0; s < h4nd::MOVES; ++s) {
         const juce::String id(ids[s]), t(TITLES[s]);
-        const auto r = ROWS[s];
-        keep(add<Drop>(proc.param(id + "Dest"), t + " MOVES", R{r.getX() + 16.0f, r.getY() + 16.0f, 306.0f, 42.0f}));
-        keep(add<Row>(proc, s, R{r.getX() + 18.0f, r.getY() + 66.0f, 302.0f, 26.0f}));
+        const auto r = cell(s);
+        keep(add<Drop>(proc.param(id + "Dest"), t + " MOVES", R{r.getX() + 14.0f, r.getY() + 14.0f, CELL_W - 28.0f, 36.0f}));
+        keep(add<Row>(proc, s, R{r.getX() + 18.0f, r.getY() + 66.0f, 112.0f, 48.0f}));
         for (int e = 0; e < 2; ++e) {
-            auto *k = keep(add<Knob>(proc.param(id + (e ? "To" : "From")), t + (e ? " TO" : " FROM"), ends[s][e], r.getX() + 392.0f + 104.0f * (float)e, r.getY() + 44.0f, e ? VIOLET : gl::CYAN));
+            auto *k = keep(add<Knob>(proc.param(id + (e ? "To" : "From")), t + (e ? " TO" : " FROM"), ends[s][e], r.getX() + 184.0f + 98.0f * (float)e, r.getY() + 89.0f, e ? VIOLET : gl::CYAN));
             k->text = [this, id, k] { return meaning((int)proc.value(id + "Dest"), k->v, (int)proc.value("filter")); };
             k->alive = [this, id] { return proc.value(id + "Dest") > 0.5f; };
         }
     }
-    const auto r = ROWS[3];
-    keep(add<Seg>(proc.param("fist"), "FIST", juce::StringArray{"OFF", "FREEZE", "MUTE"}, R{r.getX() + 16.0f, r.getY() + 32.0f, 280.0f, 44.0f}));
-    keep(add<Push>(proc.param("over"), "PLAY OVER FREEZE", "PLAY OVER", R{r.getX() + 310.0f, r.getY() + 32.0f, 110.0f, 44.0f}));
-    auto *fz = keep(add<Push>(proc.param("freeze"), "FREEZE", "FREEZE", R{r.getX() + 432.0f, r.getY() + 32.0f, 112.0f, 44.0f}));
+    const auto r = cell(h4nd::MOVES);
+    keep(add<Seg>(proc.param("fist"), "FIST", juce::StringArray{"OFF", "FREEZE", "MUTE"}, R{r.getX() + 14.0f, r.getY() + 16.0f, CELL_W - 28.0f, 40.0f}));
+    keep(add<Push>(proc.param("over"), "PLAY OVER FREEZE", "PLAY OVER", R{r.getX() + 14.0f, r.getY() + 80.0f, 151.0f, 38.0f}));
+    auto *fz = keep(add<Push>(proc.param("freeze"), "FREEZE", "FREEZE", R{r.getX() + 173.0f, r.getY() + 80.0f, 151.0f, 38.0f}));
     fz->dots = true;
     fz->size = 13.0f;
     fz->lit = ICE;
@@ -523,7 +600,7 @@ void Panel::timerCallback()
         shownTrack = t;
         repaint(0, 0, W, 56);
     }
-    repaint(R{SENSOR.getX() + 16.0f, SENSOR.getBottom() - 52.0f, 330.0f, 42.0f}.toNearestInt());
+    repaint(R{SENSOR.getX() + 16.0f, SENSOR.getBottom() - 52.0f, 262.0f, 42.0f}.toNearestInt());
 }
 
 void Panel::open()
@@ -543,24 +620,25 @@ void Panel::paint(juce::Graphics &g)
     label(g, on_.isNotEmpty() ? on_.toUpperCase() : juce::String("THIS TRACK"), {792.0f, 11.0f, 280.0f, 34.0f}, 18.0f, gl::CYAN, juce::Justification::centredLeft);
 
     gl::frame(g, SENSOR, "YOUR HAND");
-    for (int i = 0; i < 4; ++i)
-        gl::frame(g, ROWS[i], TITLES[i]);
+    for (int i = 0; i <= h4nd::MOVES; ++i)
+        gl::frame(g, cell(i), TITLES[i]);
     gl::frame(g, SOUND, "SOUND");
     /* the link's line */
     const bool on = proc.linked();
-    const auto lr = R{SENSOR.getX() + 18.0f, SENSOR.getBottom() - 52.0f, 330.0f, 40.0f};
+    const auto lr = R{SENSOR.getX() + 18.0f, SENSOR.getBottom() - 52.0f, 260.0f, 40.0f};
     g.setColour(on ? GREEN : Colour(0xff2a3138));
     g.fillEllipse(R(10.0f, 10.0f).withCentre({lr.getX() + 7.0f, lr.getCentreY()}));
-    label(g, on ? "Connected  " + juce::String::fromUTF8("\xc2\xb7") + "  " + juce::String(proc.fps.load()) + " pictures a second" : juce::String("Not connected yet: the track passes untouched"),
+    label(g, on ? "Connected  " + juce::String::fromUTF8("\xc2\xb7") + "  " + juce::String(proc.fps.load()) + " pictures a second" : juce::String("Not connected: the track is untouched"),
           lr.withTrimmedLeft(22.0f), 15.0f, on ? gl::TEXT : SOFT, juce::Justification::centredLeft);
     /* small headings */
     auto head = [&](const char *t, float x, float w) { label(g, t, {SOUND.getX() + x, SOUND.getY() + 28.0f, w, 20.0f}, 14.0f, SOFT); };
     head("FILTER TYPE", 16.0f, 258.0f);
     head("HAND GONE", 712.0f, 152.0f);
     head("HAND", 880.0f, 172.0f);
-    label(g, "BY HAND", {ROWS[3].getX() + 432.0f, ROWS[3].getY() + 78.0f, 112.0f, 18.0f}, 13.0f, SOFT);
-    label(g, "WHILE CLOSED", {ROWS[3].getX() + 16.0f, ROWS[3].getY() + 78.0f, 280.0f, 18.0f}, 13.0f, SOFT);
-    label(g, "THE FROZEN SOUND", {ROWS[3].getX() + 300.0f, ROWS[3].getY() + 78.0f, 130.0f, 18.0f}, 13.0f, SOFT);
+    const auto fc = cell(h4nd::MOVES);
+    label(g, "WHILE CLOSED", {fc.getX() + 14.0f, fc.getY() + 57.0f, CELL_W - 28.0f, 17.0f}, 13.0f, SOFT);
+    label(g, "THE FROZEN SOUND", {fc.getX() + 14.0f, fc.getY() + 119.0f, 151.0f, 17.0f}, 13.0f, SOFT);
+    label(g, "BY HAND", {fc.getX() + 173.0f, fc.getY() + 119.0f, 151.0f, 17.0f}, 13.0f, SOFT);
     label(g, juce::String("SWTD AUDIO  ") + JucePlugin_VersionString, {22.0f, 673.0f, 300.0f, 20.0f}, 13.0f, SOFT, juce::Justification::centredLeft);
     label(g, "SWTDR34MZ", {978.0f, 673.0f, 200.0f, 20.0f}, 13.0f, SOFT, juce::Justification::centredRight);
 }
@@ -570,8 +648,8 @@ std::vector<szoom::Section> Panel::sections() const
     std::vector<szoom::Section> v;
     auto one = [&](R r, const juce::String &t) { v.push_back({r.expanded(6.0f, 10.0f), {r.getX() + 16.0f, r.getY() - 10.0f, gl::dotWidth(t, 13.0f) + 30.0f, 20.0f}}); };
     one(SENSOR, "YOUR HAND");
-    for (int i = 0; i < 4; ++i)
-        one(ROWS[i], TITLES[i]);
+    for (int i = 0; i <= h4nd::MOVES; ++i)
+        one(cell(i), TITLES[i]);
     one(SOUND, "SOUND");
     return v;
 }

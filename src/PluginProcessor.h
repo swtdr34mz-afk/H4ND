@@ -83,7 +83,7 @@ public:
     /* linked: a tab of the app is connected, or hands came a moment ago */
     bool linked() { return server.clients() > 0 || juce::Time::getMillisecondCounterHiRes() - seen().at < 600.0; }
     std::atomic<int> fps{0};
-    std::array<std::atomic<int>, 4> valueNow{};   /* height, distance, hand 2 y, hand 2 x (-1: none yet) */
+    std::array<std::atomic<int>, 6> valueNow{};   /* height, distance, hand 2 y, hand 2 x, turn, pinch (-1: none yet) */
     std::array<std::atomic<int>, 5> notesNow{};
     std::atomic<int> notesCount{0}, degreeNow{-1};
     std::atomic<bool> frozenNow{false};
@@ -109,7 +109,8 @@ private:
 
     struct Raw {
         std::atomic<float> *hand, *smooth, *channel, *hOn, *hCC, *hLo, *hHi, *hInv, *dOn, *dCC, *dLo, *dHi, *dInv, *nOn, *scale, *root,
-            *octave, *range, *velMode, *vel, *freeze, *freezeBtn, *h2On, *h2yCC, *h2xCC;
+            *octave, *range, *velMode, *vel, *freeze, *freezeBtn, *h2On, *h2yCC, *h2xCC,
+            *tOn, *tCC, *tLo, *tHi, *tInv, *pOn, *pCC, *pLo, *pHi, *pInv;
     } raw{};
     h4nd::Params readParams() const;
 

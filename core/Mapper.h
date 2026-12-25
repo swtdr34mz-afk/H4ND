@@ -8,6 +8,8 @@
  *   SIDE (x)  -> the chord's root, on the scale, like a theremin's pitch
  *   FINGERS   -> the chord: 1 finger one note, 2 a fifth, 3 a triad, 4 a seventh, 5 a ninth
  *   FIST      -> FREEZE: notes and CCs stay as they are (HOLD: while the fist is closed, LATCH: a fist on, a fist off)
+ *   TURN      -> a CC: the hand leans left or right (off to start with)
+ *   PINCH     -> a CC: thumb and index finger open or together (off to start with)
  *   HAND 2    -> two more CCs (its height and its side)
  *
  * No allocation anywhere: it runs on the audio thread. Times in ms. */
@@ -55,6 +57,8 @@ struct Params {
     int channel = 1;
     int hOn = 1, hCC = 74, hLo = 10, hHi = 120, hInv = 0;
     int dOn = 1, dCC = 7, dLo = 30, dHi = 127, dInv = 0;
+    int tOn = 0, tCC = 71, tLo = 0, tHi = 127, tInv = 0;
+    int pOn = 0, pCC = 1, pLo = 0, pHi = 127, pInv = 0;
     int nOn = 1, scale = 8, root = 9, octave = 3, range = 2;
     int velMode = 1, vel = 100;
     int freeze = 1;        /* 0 OFF, 1 HOLD, 2 LATCH */
@@ -67,6 +71,7 @@ struct Hand {
     char side = 'R';       /* 'L' / 'R' */
     double x = 0, y = 0, dist = 0, fist = 0;
     int fingers = 0;
+    double turn = 0.5, pinch = 0;   /* (an app that does not send them yet: at rest) */
 };
 struct Frame {
     int n = 0;
@@ -77,7 +82,7 @@ struct Event {
     enum Type : uint8_t { CC, ON, OFF } type = CC;
     uint8_t a = 0, b = 0;  /* CC: number, value; ON: note, velocity; OFF: note */
 };
-/* (at most: 4 CCs, 5 offs, 5 ons) */
+/* (at most: 6 CCs, 5 offs, 5 ons) */
 struct Events {
     std::array<Event, 16> e{};
     int n = 0;
@@ -88,7 +93,7 @@ struct Events {
     }
 };
 
-constexpr double LOST_MS = 300.0, FIST_ON_MS = 50.0, FEWER_MS = 0.0, FIST_ON = 0.7, FIST_OFF = 0.45, MIN_GAP_MS = 4.0, GAP_MS = 33.0;
+constexpr double LOST_MS = 300.0, FIST_ON_MS = 50.0, FEWER_MS = 0.0, FIST_ON = 0.7, FIST_OFF = 0.45, PINCHED = 0.2, MIN_GAP_MS = 4.0, GAP_MS = 33.0;
 
 inline double clamp01(double v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
@@ -170,7 +175,7 @@ public:
     Notes notes;
     int degree = -1;
     struct Values {
-        int h = -1, d = -1, h2y = -1, h2x = -1;
+        int h = -1, d = -1, h2y = -1, h2x = -1, t = -1, p = -1;
     } values;
 
     Mapper() { reset(); }
@@ -304,13 +309,15 @@ public:
                 c.sent = val;
                 c.at = t;
                 ev.add(Event::CC, num, val);
-                (key == 0 ? values.h : key == 1 ? values.d : key == 2 ? values.h2y : values.h2x) = val;
+                (key == 0 ? values.h : key == 1 ? values.d : key == 2 ? values.h2y : key == 3 ? values.h2x : key == 4 ? values.t : values.p) = val;
             }
         };
         out(0, p.hOn, p.hCC, here, h.y, p.hLo, p.hHi, p.hInv);
         out(1, p.dOn, p.dCC, here, h.dist, p.dLo, p.dHi, p.dInv);
         out(2, p.h2On, p.h2yCC, here2, second.y, 0, 127, 0);
         out(3, p.h2On, p.h2xCC, here2, second.x, 0, 127, 0);
+        out(4, p.tOn, p.tCC, here, h.turn, p.tLo, p.tHi, p.tInv);
+        out(5, p.pOn, p.pCC, here, h.pinch, p.pLo, p.pHi, p.pInv);
 
         /* the notes */
         if (fr)
@@ -319,7 +326,8 @@ public:
         if (p.nOn && here && !fist && fistSince >= 0)
             want = notes;   /* (a fist on its way: nothing is cut) */
         else if (p.nOn && here && !fist) {
-            const int raw = std::max(0, std::min(5, h.fingers));
+            /* (a pinch folds two of them: while PINCH plays, it changes no chord) */
+            const int raw = p.pOn && shown > 0 && h.pinch > PINCHED ? shown : std::max(0, std::min(5, h.fingers));
             if (raw >= shown) {
                 shown = raw;
                 fewerSince = -1;
@@ -400,7 +408,7 @@ private:
         int sent = -1;
         double at = -1e9;
     };
-    std::array<Cc, 4> cc{};
+    std::array<Cc, 6> cc{};
     int shown = 0;
     double fewerSince = -1, fistSince = -1, lastSeen = -1e9, lastSeen2 = -1e9, lastT = -1, gap = GAP_MS, frameT = -1;
     bool fist = false, latched = false;

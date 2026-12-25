@@ -1,4 +1,4 @@
-// H4ND - a hand without a camera: DEMO plays a short choreography (16 s, then again) with a hand built from its bones,
+// H4ND - a hand without a camera: DEMO plays a short choreography (21 s, then again) with a hand built from its bones,
 // as the 21 points the tracker would give. For trying H4ND without a webcam, for the tests and for the film.
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -16,7 +16,8 @@ const BASE = {
 };
 
 // pose: { x, y (0..1 of the picture, y down), size (the palm's length, share of the picture's height), roll (rad),
-//         ext: [thumb, index, middle, ring, pinky] 0 (curled) .. 1 (stretched), spread 0..1, left: a left hand }
+//         ext: [thumb, index, middle, ring, pinky] 0 (curled) .. 1 (stretched), spread 0..1, left: a left hand,
+//         pinch 0 .. 1: thumb and index finger meet }
 export function handPoints(pose, aspect, t = 0) {
   const pts = new Array(21);
   pts[0] = [0, 0];
@@ -53,6 +54,15 @@ export function handPoints(pose, aspect, t = 0) {
       py += -Math.cos(dir) * L * (b === 0 ? 1 : 0.85 + 0.15 * e);
       pts[2 + b] = [px, py];
     });
+  }
+  // a pinch: both tips go to the place between them, the joints behind them part of the way
+  if (pose.pinch) {
+    const m = [-0.5, -1.2];
+    for (const [tip, k] of [[4, 0.045], [8, -0.045]])
+      for (const [back, part] of [[0, 1], [1, 0.62], [2, 0.22]]) {
+        const p = pts[tip - back], w = part * pose.pinch;
+        pts[tip - back] = [p[0] + (m[0] + k * 0.4 - p[0]) * w, p[1] + (m[1] + k - (tip === 4 ? -0.12 : 0.12) * back - p[1]) * w];
+      }
   }
   // a hand is never still
   const tremble = (i, s) => Math.sin(t * 0.0071 * (1 + i * 0.13) + i * 1.7 + s) * 0.006;
@@ -102,8 +112,19 @@ const K = [
   // 14-16 s: back, and the hand opens where it began: free again
   [14.4, { x: 0.46, y: 0.725, size: 0.172, roll: 0.0, ext: FIST, spread: 0.3 }],
   [15.1, { x: 0.47, y: 0.815, size: 0.156, roll: -0.06, ext: FIST, spread: 0.3 }],
-  [15.5, { x: 0.49, y: 0.837, size: 0.156, roll: -0.08, ext: [0, 0.3, 0.3, 0.3, 0], spread: 0.4 }],
-  [16.0, { x: 0.5, y: 0.845, size: 0.156, roll: -0.08, ext: F(3), spread: 0.5 }],
+  [15.5, { x: 0.49, y: 0.8, size: 0.17, roll: -0.05, ext: [0.3, 0.3, 0.3, 0.3, 0.3], spread: 0.4 }],
+  // 16-18.4 s: the hand leans left and right
+  [15.9, { x: 0.5, y: 0.62, size: 0.22, roll: 0.0, ext: F(5), spread: 0.6 }],
+  [16.6, { x: 0.47, y: 0.6, size: 0.22, roll: -0.62, ext: F(5), spread: 0.6 }],
+  [17.5, { x: 0.55, y: 0.6, size: 0.22, roll: 0.66, ext: F(5), spread: 0.6 }],
+  [18.3, { x: 0.51, y: 0.59, size: 0.22, roll: 0.0, ext: F(5), spread: 0.6 }],
+  // 18.4-20.6 s: thumb and index finger together
+  [18.9, { x: 0.51, y: 0.59, size: 0.23, roll: 0.02, ext: F(5), spread: 0.6, pinch: 1 }],
+  [19.2, { x: 0.51, y: 0.59, size: 0.23, roll: 0.02, ext: F(5), spread: 0.6, pinch: 1 }],
+  [19.6, { x: 0.51, y: 0.59, size: 0.23, roll: 0.02, ext: F(5), spread: 0.6, pinch: 0.1 }],
+  [20.0, { x: 0.51, y: 0.59, size: 0.23, roll: 0.02, ext: F(5), spread: 0.6, pinch: 1 }],
+  [20.4, { x: 0.51, y: 0.62, size: 0.21, roll: 0.0, ext: F(5), spread: 0.6 }],
+  [21.0, { x: 0.5, y: 0.845, size: 0.156, roll: -0.08, ext: F(3), spread: 0.5 }],
 ];
 // the second hand: comes in on the left for a while (its height and side are two more CCs)
 const K2 = [
@@ -112,10 +133,10 @@ const K2 = [
   [5.2, { x: 0.16, y: 0.613, size: 0.133, roll: 0.1, ext: [1, 1, 1, 1, 1], spread: 0.8, left: true }],
   [6.6, { x: 0.22, y: 0.425, size: 0.14, roll: -0.05, ext: [1, 1, 1, 1, 1], spread: 0.9, left: true }],
   [7.6, { x: 0.12, y: 1.25, size: 0.133, roll: 0.2, ext: [1, 1, 1, 1, 1], spread: 0.8, left: true }],
-  [7.7, null], [16.0, null],
+  [7.7, null], [21.0, null],
 ];
 
-export const DEMO_LENGTH = 16;
+export const DEMO_LENGTH = 21;
 
 function poseAt(keys, s) {
   for (let i = 0; i < keys.length - 1; i++) {
@@ -126,7 +147,7 @@ function poseAt(keys, s) {
       const mix = (u, v) => u + (v - u) * k;
       return {
         x: mix(a.x, b.x), y: mix(a.y, b.y), size: mix(a.size, b.size), roll: mix(a.roll, b.roll),
-        ext: a.ext.map((v, j) => mix(v, b.ext[j])), spread: mix(a.spread, b.spread), left: a.left,
+        ext: a.ext.map((v, j) => mix(v, b.ext[j])), spread: mix(a.spread, b.spread), pinch: mix(a.pinch || 0, b.pinch || 0), left: a.left,
       };
     }
   }
@@ -150,4 +171,6 @@ export const CHAPTERS = [
   [4, 'Distance = volume'],
   [8, 'Fingers = chord'],
   [11.5, 'Fist = freeze'],
+  [15.8, 'Turn = one more knob'],
+  [18.4, 'Pinch = and another'],
 ];

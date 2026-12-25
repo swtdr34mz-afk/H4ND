@@ -14,10 +14,10 @@ static void check(bool ok, const char *w)
     std::printf("%s  %s\n", ok ? "ok  " : "FAIL", w);
     fails += !ok;
 }
-static std::string hand(double y, double dist, double fist, double x = 0.5, const char *side = "R")
+static std::string hand(double y, double dist, double fist, double x = 0.5, const char *side = "R", double turn = 0.5, double pinch = 0.0)
 {
-    char b[256];
-    std::snprintf(b, sizeof b, "{\"type\":\"frame\",\"t\":1,\"aspect\":1.7778,\"hands\":[{\"side\":\"%s\",\"x\":%.3f,\"y\":%.3f,\"dist\":%.3f,\"fist\":%.3f,\"fingers\":3,\"lm\":[]}]}", side, x, y, dist, fist);
+    char b[320];
+    std::snprintf(b, sizeof b, "{\"type\":\"frame\",\"t\":1,\"aspect\":1.7778,\"hands\":[{\"side\":\"%s\",\"x\":%.3f,\"y\":%.3f,\"dist\":%.3f,\"fist\":%.3f,\"fingers\":3,\"turn\":%.3f,\"pinch\":%.3f,\"lm\":[]}]}", side, x, y, dist, fist, turn, pinch);
     return b;
 }
 static float play(FxProcessor &p, int blocks, const std::string &h, float *last = nullptr)
@@ -59,6 +59,15 @@ static int selftest()
     for (int i = 0; i < 6; ++i)
         play(p, 30, "");
     check(std::fabs(play(p, 2, "") - dry) < 0.002f, "the hand gone: the track as it was");
+    /* TURN and PINCH: off to start with, then each on its own */
+    check(std::fabs(play(p, 60, hand(1.0, 1.0, 0.0, 0.5, "R", 0.0, 1.0)) - dry) < 0.01f, "TURN and PINCH are off to start with");
+    p.setParam("pDest", 3.0f), p.setParam("pFrom", 100.0f), p.setParam("pTo", 0.0f), p.setParam("dDest", 0.0f);
+    check(play(p, 60, hand(1.0, 1.0, 0.0, 0.5, "R", 0.5, 1.0)) < 0.002f, "PINCH moves the volume: closed, silent");
+    check(std::fabs(play(p, 60, hand(1.0, 1.0, 0.0)) - dry) < 0.01f, "... open, full");
+    p.setParam("pDest", 0.0f), p.setParam("tDest", 5.0f), p.setParam("tFrom", 0.0f), p.setParam("tTo", 100.0f);
+    check(play(p, 60, hand(1.0, 1.0, 0.0, 0.5, "R", 1.0)) < 0.01f, "TURN moves the place: to the right, the left side is silent");
+    check(std::fabs(play(p, 60, hand(1.0, 1.0, 0.0, 0.5, "R", 0.5)) - dry) < 0.01f, "... upright, the middle");
+    p.setCurrentProgram(0);
     p.setParam("hand", 1.0f);
     check(std::fabs(play(p, 60, hand(1.0, 0.0, 0.0)) - dry) < 0.002f, "HAND LEFT: a right hand does nothing");
     p.setParam("hand", 0.0f);
@@ -66,7 +75,7 @@ static int selftest()
         p.setCurrentProgram(i);
         juce::Thread::sleep(320);
         play(p, 200, "");
-        if (i != 1 && i != 3)   /* (those two have a reverb of their own / a hand's) */
+        if (i != 1 && i != 3 && i != 4)   /* (those have a reverb of their own / a hand's) */
             check(std::fabs(play(p, 2, "") - dry) < 0.004f, ("without a hand " + p.presetName + " leaves the track alone").toRawUTF8());
     }
     p.setCurrentProgram(2);
@@ -180,9 +189,12 @@ int main(int argc, char **argv)
     shot("fx-steps.png", -1);
     if (!fr.empty()) {
         shot("fx.png", 7 * 60);
+        shot("fx-turn.png", (int)(17.35 * 60), -1, [&] { p.setCurrentProgram(4); });
+        shot("fx-pinch.png", (int)(19.1 * 60), -1, [&] { p.setCurrentProgram(5); });
+        p.setCurrentProgram(0);
         shot("fx-frozen.png", (int)(12.6 * 60));
         shot("fx-hall.png", 5 * 60, -1, [&] { p.setCurrentProgram(3); });
-        for (int z = 0; z < 6; ++z)
+        for (int z = 0; z < 8; ++z)
             shot(("fx-zoom" + juce::String(z) + ".png").toRawUTF8(), 7 * 60, z);
     }
     return 0;

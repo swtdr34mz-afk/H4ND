@@ -69,6 +69,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout H4ndProcessor::layout()
     B("h2On", "Hand 2 On", d.h2On);
     I("h2yCC", "Hand 2 Height CC", 0, 127, d.h2yCC);
     I("h2xCC", "Hand 2 Side CC", 0, 127, d.h2xCC);
+    /* (off to start with: a project from before plays as it did) */
+    B("tOn", "Turn On", d.tOn);
+    I("tCC", "Turn CC", 0, 127, d.tCC);
+    I("tLo", "Turn Left", 0, 127, d.tLo);
+    I("tHi", "Turn Right", 0, 127, d.tHi);
+    B("tInv", "Turn Invert", d.tInv);
+    B("pOn", "Pinch On", d.pOn);
+    I("pCC", "Pinch CC", 0, 127, d.pCC);
+    I("pLo", "Pinch Open", 0, 127, d.pLo);
+    I("pHi", "Pinch Closed", 0, 127, d.pHi);
+    B("pInv", "Pinch Invert", d.pInv);
     return l;
 }
 
@@ -77,7 +88,8 @@ H4ndProcessor::H4ndProcessor()
 {
     auto r = [this](const char *id) { return params.getRawParameterValue(id); };
     raw = {r("hand"), r("smooth"), r("channel"), r("hOn"), r("hCC"), r("hLo"), r("hHi"), r("hInv"), r("dOn"), r("dCC"), r("dLo"), r("dHi"), r("dInv"),
-           r("nOn"), r("scale"), r("root"), r("octave"), r("range"), r("velMode"), r("vel"), r("freeze"), r("freezeBtn"), r("h2On"), r("h2yCC"), r("h2xCC")};
+           r("nOn"), r("scale"), r("root"), r("octave"), r("range"), r("velMode"), r("vel"), r("freeze"), r("freezeBtn"), r("h2On"), r("h2yCC"), r("h2xCC"),
+           r("tOn"), r("tCC"), r("tLo"), r("tHi"), r("tInv"), r("pOn"), r("pCC"), r("pLo"), r("pHi"), r("pInv")};
     for (auto &v : valueNow)
         v = -1;
     currentName = factoryPresets()[0].name;
@@ -141,6 +153,8 @@ Params H4ndProcessor::readParams() const
     p.nOn = i(raw.nOn), p.scale = i(raw.scale), p.root = i(raw.root), p.octave = i(raw.octave), p.range = i(raw.range);
     p.velMode = i(raw.velMode), p.vel = i(raw.vel), p.freeze = i(raw.freeze), p.freezeBtn = i(raw.freezeBtn);
     p.h2On = i(raw.h2On), p.h2yCC = i(raw.h2yCC), p.h2xCC = i(raw.h2xCC);
+    p.tOn = i(raw.tOn), p.tCC = i(raw.tCC), p.tLo = i(raw.tLo), p.tHi = i(raw.tHi), p.tInv = i(raw.tInv);
+    p.pOn = i(raw.pOn), p.pCC = i(raw.pCC), p.pLo = i(raw.pLo), p.pHi = i(raw.pHi), p.pInv = i(raw.pInv);
     return p;
 }
 
@@ -247,6 +261,7 @@ void H4ndProcessor::processBlock(juce::AudioBuffer<float> &buf, juce::MidiBuffer
 
     /* for the panel */
     valueNow[0] = mapper.values.h, valueNow[1] = mapper.values.d, valueNow[2] = mapper.values.h2y, valueNow[3] = mapper.values.h2x;
+    valueNow[4] = mapper.values.t, valueNow[5] = mapper.values.p;
     for (int i = 0; i < 5; ++i)
         notesNow[(size_t)i] = i < mapper.notes.count ? mapper.notes.n[(size_t)i] : -1;
     notesCount = mapper.notes.count;
@@ -284,6 +299,10 @@ juce::String H4ndProcessor::summary()
         parts.add(ccName((int)value("hCC")));
     if (value("dOn") > 0.5f)
         parts.add(ccName((int)value("dCC")));
+    if (value("tOn") > 0.5f)
+        parts.add(ccName((int)value("tCC")));
+    if (value("pOn") > 0.5f)
+        parts.add(ccName((int)value("pCC")));
     if (value("nOn") > 0.5f)
         parts.add(juce::String(noteNameOf((int)value("root"))) + " " + scales()[(size_t)juce::jlimit(0, 9, (int)value("scale"))].name);
     parts.add("CH " + juce::String((int)value("channel")));
@@ -463,6 +482,12 @@ void H4ndProcessor::setStateInformation(const void *data, int sizeInBytes)
     if (r.isValid()) {
         currentName = r.getProperty("preset", currentName).toString();
         current = juce::jlimit(0, juce::jmax(0, getNumPrograms() - 1), (int)r.getProperty("program", 0));
+        /* (by its name: the user's own come after the factory's, and those get more now and then) */
+        for (int i = 0; i < getNumPrograms(); ++i)
+            if (getProgramName(i) == currentName) {
+                current = i;
+                break;
+            }
         if (auto lx = juce::XmlDocument::parse(r.getProperty("loaded", "").toString()))
             fromXml(*lx, loaded);
         const double s = r.getProperty("uiScale", 0.0);
@@ -482,9 +507,8 @@ void H4ndProcessor::setStateInformation(const void *data, int sizeInBytes)
     for (auto *ap : getParameters())
         if (auto *rp = dynamic_cast<juce::RangedAudioParameter *>(ap)) {
             auto pt = state.getChildWithProperty("id", rp->getParameterID());
-            if (!pt.isValid() || !pt.hasProperty("value"))
-                continue;
-            const float want = rp->convertTo0to1((float)(double)pt.getProperty("value"));
+            /* (one that a project from an older version does not know: as it starts, off) */
+            const float want = pt.isValid() && pt.hasProperty("value") ? rp->convertTo0to1((float)(double)pt.getProperty("value")) : rp->getDefaultValue();
             if (std::fabs(rp->getValue() - want) > 1.0e-6f)
                 rp->setValueNotifyingHost(want);
         }

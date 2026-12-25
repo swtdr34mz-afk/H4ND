@@ -7,6 +7,7 @@ import { Visuals } from './visuals.js';
 import { Link } from './link.js';
 import { Midi } from './midi.js';
 import { Tracker } from './tracker.js';
+import { Space } from './space.js';
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -36,6 +37,7 @@ const save = () => {
     localStorage.setItem(KEY, JSON.stringify({ params: mapper.p, midiOut: midi.outId, camMode: vis.camMode, calib, swap, camId, two, ready }));
   } catch {}
 };
+// (one from before 2.3 knows far and near only: the rest stays as it was)
 if (store.calib && store.calib.near > store.calib.far) Object.assign(calib, store.calib);
 let swap = !!store.swap;
 let camId = store.camId || '';
@@ -259,6 +261,18 @@ const FORM = [
     { k: 'dHi', label: 'NEAR', type: 'range', min: 0, max: 127 },
     { k: 'dInv', label: 'INVERT', type: 'check' },
   ] },
+  { title: 'TURN', on: 'tOn', items: [
+    { k: 'tCC', label: 'CC', type: 'sel', opts: ccOptions() },
+    { k: 'tLo', label: 'LEFT', type: 'range', min: 0, max: 127 },
+    { k: 'tHi', label: 'RIGHT', type: 'range', min: 0, max: 127 },
+    { k: 'tInv', label: 'INVERT', type: 'check' },
+  ] },
+  { title: 'PINCH', on: 'pOn', items: [
+    { k: 'pCC', label: 'CC', type: 'sel', opts: ccOptions() },
+    { k: 'pLo', label: 'OPEN', type: 'range', min: 0, max: 127 },
+    { k: 'pHi', label: 'PINCHED', type: 'range', min: 0, max: 127 },
+    { k: 'pInv', label: 'INVERT', type: 'check' },
+  ] },
   { title: 'CHORD', on: 'nOn', items: [
     { k: 'scale', label: 'SCALE', type: 'sel', opts: SCALES.map((s, i) => [i, s.name]) },
     { k: 'root', label: 'KEY', type: 'sel', opts: NOTE_NAMES.map((n, i) => [i, n]) },
@@ -363,6 +377,8 @@ function updateNames() {
   const p = mapper.p;
   $('cHname').textContent = `${ccName(p.hCC)} · CC ${p.hCC}`;
   $('cDname').textContent = `${ccName(p.dCC)} · CC ${p.dCC}`;
+  $('cTname').textContent = `${ccName(p.tCC)} · CC ${p.tCC}`;
+  $('cPname').textContent = `${ccName(p.pCC)} · CC ${p.pCC}`;
   $('c2name').textContent = `${ccName(p.h2yCC)} · ${ccName(p.h2xCC)}`;
   $('cH').classList.toggle('off', !p.hOn);
   $('cD').classList.toggle('off', !p.dOn);
@@ -380,6 +396,14 @@ function readouts(frozen) {
   $('cHval').textContent = v.h < 0 ? '–' : v.h;
   $('cDbar').style.width = pct(v.d);
   $('cDval').textContent = v.d < 0 ? '–' : v.d;
+  // TURN and PINCH: there when they are on (and in the demo, which shows what a hand can do)
+  const demo = mode === 'demo', f = lastHands.find((h) => h.main)?.f;
+  for (const [id, on, val, raw] of [['cT', mapper.p.tOn, v.t, f?.turn], ['cP', mapper.p.pOn, v.p, f?.pinch]]) {
+    const n = on ? val : demo && f ? Math.round(raw * 127) : -1;
+    $(id).hidden = !on && !demo;
+    $(id + 'bar').style.width = pct(n);
+    $(id + 'val').textContent = n < 0 ? '–' : n;
+  }
   $('c2bar').style.width = pct(v.h2y);
   $('c2val').textContent = v.h2y < 0 ? '–' : `${v.h2y} · ${v.h2x < 0 ? '–' : v.h2x}`;
   const notes = mapper.notes;
@@ -400,8 +424,7 @@ showHands();
 $('handsBtn').onclick = () => { two = !two; tracker.set({ hands: two ? 2 : 1 }); showHands(); save(); };
 
 // ---------------------------------------------------------------- SET UP: 1 the camera, 2 your space, 3 where to
-const HOLD_MS = 1100;             // a hand kept still this long is taken
-let su = null;                    // { step, part: 'far' | 'near', since, sizes, far }
+let su = null;                    // { step, space: the four places (space.js) }
 let toWhat = fromD4WN ? 'd4wn' : '';
 $('setupBtn').onclick = () => (mode === 'cam' ? setup(2) : startCamera(camId));
 function setup(step) {
@@ -411,40 +434,31 @@ function setup(step) {
   $('suSpace').hidden = step !== 2;
   $('suTo').hidden = step !== 3;
   su = { step };
-  if (step === 2) spacePart('far');
+  if (step === 2) { su.space = new Space(); spacePart(); }
   if (step === 3) {
     if (toWhat) pickTo(toWhat); else $('suHow').hidden = true;
     linkChanged();
   }
 }
-function spacePart(part) {
-  Object.assign(su, { part, since: 0, sizes: [] });
-  $('suTitle').textContent = part === 'far' ? 'HOLD YOUR HAND FAR AWAY' : 'NOW HOLD IT NEAR';
-  $('suText').textContent = part === 'far' ? 'Open hand to the camera, as far away as you want to play. That is quiet. Keep it still.'
-    : 'The same hand, as near as you want to play. That is loud. Keep it still.';
+function spacePart() {
+  const { title, text, part } = su.space.now;
+  $('suTitle').textContent = title;
+  $('suText').textContent = text;
   $('suBar').style.width = '0';
+  document.querySelectorAll('#suPlaces i').forEach((i, n) => { i.className = n < su.space.at ? 'done' : n === su.space.at ? 'now' : ''; });
+  $('setup').dataset.part = part;
 }
 // every picture while step 2 is open: a hand kept still for a second is taken, nothing to click
 function spaceHand(f, now) {
-  if (!f) { su.since = 0; su.sizes = []; $('suBar').style.width = '0'; $('suNow').textContent = 'I cannot see a hand yet'; return; }
-  const open = f.fingers >= 4;
-  su.sizes.push([now, f.size]);
-  while (su.sizes.length && now - su.sizes[0][0] > HOLD_MS) su.sizes.shift();
-  const z = su.sizes.map((q) => q[1]), lo = Math.min(...z), hi = Math.max(...z);
-  const nearer = su.part === 'far' || f.size > su.far * 1.35;
-  const calm = open && nearer && hi / lo < 1.09;
-  if (!calm) su.since = 0; else if (!su.since) su.since = now;
-  const k = calm ? Math.min(1, (now - su.since) / HOLD_MS) : 0;
-  $('suBar').style.width = k * 100 + '%';
-  $('suNow').textContent = !open ? 'Open your hand' : !nearer ? 'Nearer' : calm ? 'Good, keep it there' : 'Keep it still';
-  if (k < 1) return;
-  const mid = z.sort((a, b) => a - b)[z.length >> 1];
-  if (su.part === 'far') { su.far = mid; spacePart('near'); return; }
-  // (a little inside what was shown, so both ends are easy to reach)
-  tracker.set({ calib: { far: su.far * 1.05, near: mid * 0.95 } });
-  Object.assign(calib, { far: su.far * 1.05, near: mid * 0.95 });
-  save();
-  setup(3);
+  const r = su.space.step(f, now);
+  $('suBar').style.width = r.k * 100 + '%';
+  if (r.say) $('suNow').textContent = r.say;
+  if (r.calib) {
+    tracker.set({ calib: r.calib });
+    Object.assign(calib, r.calib);
+    save();
+    setup(3);
+  } else if (r.taken) spacePart();
 }
 $('suSkip').onclick = () => setup(3);
 function setupClosed() { su = null; ready = true; save(); }

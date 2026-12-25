@@ -7,7 +7,8 @@ namespace h4nd
 const juce::StringArray &presetParams()
 {
     static const juce::StringArray ids{"hand", "smooth", "hOn", "hCC", "hLo", "hHi", "hInv", "dOn", "dCC", "dLo", "dHi", "dInv", "nOn",
-                                       "scale", "root", "octave", "range", "velMode", "vel", "freeze", "h2On", "h2yCC", "h2xCC"};
+                                       "scale", "root", "octave", "range", "velMode", "vel", "freeze", "h2On", "h2yCC", "h2xCC",
+                                       "tOn", "tCC", "tLo", "tHi", "tInv", "pOn", "pCC", "pLo", "pHi", "pInv"};
     return ids;
 }
 
@@ -53,6 +54,10 @@ const std::vector<Preset> &factoryPresets()
         v.push_back(P("TWO-HAND CONTROLLER", {{"nOn", 0}, {"hCC", 74}, {"dCC", 71}, {"h2yCC", 1}, {"h2xCC", 10}, {"smooth", 50}, {"hLo", 0}, {"hHi", 127}, {"dLo", 0}}));
         /* stabs: fixed velocity, no smoothing, HOLD freeze for staccato stops */
         v.push_back(P("STAB HOLD", {{"scale", 5}, {"root", 7}, {"octave", 3}, {"smooth", 0}, {"velMode", 0}, {"vel", 112}, {"freeze", 1}}));
+        /* chords that sing: turned the resonance, pinched the mod wheel (vibrato, on most synths) */
+        v.push_back(P("SINGING HAND", {{"scale", 8}, {"root", 9}, {"octave", 3}, {"range", 2}, {"smooth", 70}, {"tOn", 1}, {"tCC", 71}, {"tLo", 5}, {"tHi", 100}, {"pOn", 1}, {"pCC", 1}}));
+        /* no notes: one hand on four knobs - cutoff, volume, resonance, the mod wheel */
+        v.push_back(P("FOUR KNOBS", {{"nOn", 0}, {"smooth", 40}, {"hLo", 0}, {"hHi", 127}, {"h2On", 0}, {"tOn", 1}, {"tCC", 71}, {"pOn", 1}, {"pCC", 1}}));
         return v;
     }();
     return list;
