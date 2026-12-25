@@ -1,6 +1,8 @@
 # H4ND · changes
 
 ## Unreleased
+
+## 2.3
 - **TURN:** lean your hand to the left or right, like the needle of a meter, and it moves one more thing: filter, resonance, volume, reverb or pan in H4ND FX, any CC in H4ND LINK. In H4ND FX it goes on while a fist holds the sound: turn the fist and the frozen sound follows.
 - **PINCH:** bring thumb and index finger together for another one. The chord stays while you pinch, and a fist freezes the pinch as it is.
 - Both are off to start with, so your projects play as they did. New presets show them: FIVE KNOBS and WAH FINGERS in H4ND FX, SINGING HAND and FOUR KNOBS in H4ND LINK.
