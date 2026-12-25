@@ -1,7 +1,8 @@
 # H4ND · SWTD AUDIO
 
 **Your hand is the controller.** The webcam sees your hand, no extra hardware: its **height** is the filter, its
-**distance** the volume, its **side** the chord's root, your **fingers** play the chord, a **fist** freezes it. Like a
+**distance** the volume, its **side** the chord's root, your **fingers** play the chord, a **fist** freezes it. Lean it or
+pinch, and it turns two more knobs. Like a
 theremin, for every sound: any track in your DAW with **H4ND FX**, notes for your synths with **H4ND LINK**, hardware
 over MIDI right from the browser.
 Live it looks the part: neon bones, sparks from your fingertips, chord rings, a lightning arc between two hands, and
@@ -17,7 +18,7 @@ everything turning to ice when you freeze it. Free, no account, the camera pictu
 ## Start: three steps
 
 1. Put the effect **H4ND FX** on a track (FL Studio: a mixer slot, Cubase: an insert) and click **OPEN H4ND**.
-2. **START CAMERA**, hold your open hand far away, then near.
+2. **START CAMERA**, hold your open hand far away, near, up, down.
 3. **CONNECT**. Chrome asks once whether the page may reach apps on this device: that is the plugin, allow it.
 
 Your hand plays the track, also while the DAW covers the browser (only do not minimise it).
@@ -26,7 +27,7 @@ Your hand plays the track, also while the DAW covers the browser (only do not mi
 
 - **The H4ND app** (in the browser): the camera, the hand tracking (Google's MediaPipe, on your graphics chip) and the
   show. It plays a MIDI port of your computer itself (a USB synth, an interface, a virtual port), with its own MAP.
-- **H4ND FX** (VST3, AU, LV2; Windows, macOS, Linux): the effect. Height, distance and side each move what you choose:
+- **H4ND FX** (VST3, AU, LV2; Windows, macOS, Linux): the effect. Height, distance, side, turn and pinch each move what you choose:
   FILTER, RESONANCE, VOLUME, REVERB or PAN, between two ends you set. A fist: FREEZE (the sound stands, your height still
   filters it) or MUTE. The hand gone: the track is as it was, sample for sample, or everything STAYs. No MIDI, no routing.
 - **H4ND LINK** (VST3, AU, LV2; Windows, macOS, Linux): put it on a track in your DAW. While the app is open, the
@@ -42,6 +43,8 @@ Your hand plays the track, also while the DAW covers the browser (only do not mi
 | **Side** | the chord's root, on the scale (A minor pentatonic: no chord sounds wrong), over RANGE octaves |
 | **Fingers** | the chord: 1 a note, 2 a fifth, 3 a triad, 4 a seventh, 5 a ninth |
 | **Fist** | FREEZE: the chord rings, the CCs hold. LATCH: a fist on, a fist off. HOLD: while it is closed. OFF: a fist is silence |
+| **Turn** (off to start with) | a CC: RESONANCE (CC 71). The hand leans left or right like the needle of a meter; upright is the middle |
+| **Pinch** (off to start with) | a CC: MOD (CC 1). Thumb and index finger come together, the other fingers stay out; the chord stays |
 | **Hand 2** | two more CCs: its height (MOD, CC 1) and its side (RESONANCE, CC 71) |
 
 Every CC can be any CC (a click on its display), every range turned round (INVERT). The chord: 10 scales, any key,
@@ -61,7 +64,7 @@ The plugin listens on this computer only (127.0.0.1, ports 47861-47868, one per 
 and pages on your computer may connect: no other website can play your synths. Chrome may ask once whether the page
 may connect to apps on this device: that is the plugin, allow it.
 
-Every setting is a parameter: automation, and MIDI learn with a right click on any knob. 12 factory presets, your own
+Every setting is a parameter: automation, and MIDI learn with a right click on any knob. 14 factory presets, your own
 with SAVE (Documents / SWTD AUDIO / H4ND LINK Presets), a folder of them with *Import*. The channel and the output stay
 with the project when a preset changes. The window: any size (it remembers), a click on a section's name zooms into
 it, the **?** opens the manual and switches the tooltips.
@@ -71,7 +74,7 @@ it, the **?** opens the manual and switches the tooltips.
 - **START CAMERA** or **TRY THE DEMO** (a hand without a camera).
 - **MIDI**: the port and channel the app plays itself; **MAP**: what it plays there (as on the plugin's panel).
 - **CAM**: the camera as a dark ghost, clear, or not at all. **STAGE** (or **F**): only the show, full screen, for a
-  projector or a stream. **SET UP**: your far and near, and where the hand plays. **Space**: freeze by hand.
+  projector or a stream. **SET UP**: your far, near, up and down, and where the hand plays. **Space**: freeze by hand.
 - Good tracking: light on your hand (not behind it), palm to the camera, hand and forearm in the picture. How it works and
   how exact it is: [docs/tracking.md](docs/tracking.md).
 

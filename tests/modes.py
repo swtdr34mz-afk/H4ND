@@ -33,7 +33,7 @@ with sync_playwright() as p:
             pg.wait_for_timeout(5000)
             for hands in (1, 2):
                 pg.evaluate('(n)=>h4nd.tracker.set({hands:n})', hands)
-                pg.wait_for_timeout(1500)
+                pg.wait_for_timeout(4500)   # (two hands in the dark: about 18 pictures until one is found, slow without a graphics chip)
                 pg.evaluate('()=>{const t=h4nd.tracker;window.n=window.k=0;t.o||=t.onHands;t.onHands=(m)=>{n++;k+=m.hands.length>0;t.o(m)}}')
                 pg.wait_for_timeout(5000)
                 n, k = pg.evaluate('()=>[n,k]')
