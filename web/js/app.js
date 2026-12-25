@@ -10,6 +10,7 @@ import { Tracker } from './tracker.js';
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
+const fromD4WN = q.has('d4wn');     // opened by START in the DAW D4WN: it is what the hand plays, nothing to choose
 const CC_NAMES = {
   0: 'BANK', 1: 'MOD', 2: 'BREATH', 4: 'FOOT', 5: 'GLIDE', 7: 'VOLUME', 8: 'BALANCE', 10: 'PAN', 11: 'EXPRESSION',
   64: 'SUSTAIN', 65: 'PORTAMENTO', 71: 'RESONANCE', 72: 'RELEASE', 73: 'ATTACK', 74: 'CUTOFF', 75: 'DECAY',
@@ -203,7 +204,8 @@ $('midiSel').onchange = (e) => {
 link.onChange = linkChanged;
 function linkChanged() {
   const all = link.linked, n = all.length, port = midi.out;
-  const to = [n ? `${n} PLUGIN${n > 1 ? 'S' : ''}` : '', port ? port.name.toUpperCase().slice(0, 18) : ''].filter(Boolean);
+  const daw = all.some((s) => s.info?.product === 'D4WN'), more = n - (daw ? 1 : 0);
+  const to = [daw ? 'D4WN' : '', more ? `${more} PLUGIN${more > 1 ? 'S' : ''}` : '', port ? port.name.toUpperCase().slice(0, 18) : ''].filter(Boolean);
   $('toText').textContent = to.length ? 'TO: ' + to.join(' + ') : 'WHERE TO?';
   $('toLamp').className = 'lamp ' + (to.length ? 'ok' : '');
   const list = $('linkList');
@@ -213,13 +215,17 @@ function linkChanged() {
     d.className = 'lnk';
     const info = s.info || {};
     d.innerHTML = '<i class="lamp ok"></i><span></span><small></small>';
-    d.querySelector('span').textContent = (info.product || 'H4ND LINK') + (info.track ? ` · ${info.track}` : '');
+    d.querySelector('span').textContent = (info.product || 'H4ND LINK') + (info.track && info.track !== info.product ? ` · ${info.track}` : '');
     d.querySelector('small').textContent = info.summary || '';
     list.appendChild(d);
   }
   setupState();
 }
 $('toChip').onclick = () => setup(3);
+if (fromD4WN) {
+  document.querySelector('.su-cards').hidden = true;
+  $('suToTitle').textContent = 'YOUR HAND PLAYS IN D4WN';
+}
 
 // ---------------------------------------------------------------- MAP (the settings for the MIDI port here)
 function setParam(k, v) {
@@ -396,7 +402,7 @@ $('handsBtn').onclick = () => { two = !two; tracker.set({ hands: two ? 2 : 1 });
 // ---------------------------------------------------------------- SET UP: 1 the camera, 2 your space, 3 where to
 const HOLD_MS = 1100;             // a hand kept still this long is taken
 let su = null;                    // { step, part: 'far' | 'near', since, sizes, far }
-let toWhat = '';
+let toWhat = fromD4WN ? 'd4wn' : '';
 $('setupBtn').onclick = () => (mode === 'cam' ? setup(2) : startCamera(camId));
 function setup(step) {
   $('setup').hidden = false;
@@ -444,6 +450,7 @@ $('suSkip').onclick = () => setup(3);
 function setupClosed() { su = null; ready = true; save(); }
 
 const HOW = {
+  d4wn: ['Press CONNECT. The browser asks once: allow it. That is the way to D4WN on this computer.', 'Go back to D4WN and hold up your hand. This window can stay behind it.'],
   fx: ['In your DAW, add the effect <b>H4ND FX</b> to a track (FL Studio: a mixer slot, Cubase: an insert).', 'Press CONNECT here. Chrome asks once: allow it.', 'Move your hand. That is all.'],
   link: ['In your DAW, add the instrument <b>H4ND LINK</b>.', 'On its panel, <b>PLAYS TO</b>: your DAW or a MIDI port. The panel says what to click in FL Studio, Cubase and Live.', 'Press CONNECT here. Chrome asks once: allow it.'],
   midi: ['Connect the synth by USB or through a MIDI interface.', 'Pick its port here. The channel is under ADVANCED.'],
@@ -465,10 +472,14 @@ async function setupState() {
   const ok = midiTo ? !!midi.out : n > 0;
   $('suLamp').className = 'lamp ' + (ok ? 'ok' : perm === 'denied' ? 'err' : '');
   $('suConnect').hidden = midiTo || ok || perm === 'denied';
+  // (what to press next is the one that glows: CONNECT until it is connected, then DONE)
+  const next = !$('suConnect').hidden;
+  $('suConnect').className = 'btn ' + (next ? 'primary' : 'small');
+  document.querySelector('#suHow [data-close=setup]').className = 'btn ' + (next ? 'small' : 'primary');
   $('suState').textContent = midiTo ? (midi.out ? 'Playing ' + midi.out.name : midi.supported ? (midi.outputs.length ? 'Pick a port' : 'No MIDI port found: connect the synth') : 'This browser has no MIDI: use Chrome or Edge')
-    : ok ? 'Connected: your hand is in the DAW'
+    : ok ? (fromD4WN ? 'Connected: your hand is in D4WN' : 'Connected: your hand is in the DAW')
     : perm === 'denied' ? 'Blocked. Click the icon left of the address, allow "Apps on device" (local network), reload.'
-    : link.timer ? 'Looking for the plugin: is it loaded in your DAW?' : 'Not connected yet';
+    : link.timer ? (fromD4WN ? 'Looking for D4WN: is it open, with H4ND on a track?' : 'Looking for the plugin: is it loaded in your DAW?') : 'Not connected yet';
 }
 
 const CAM_VIEWS = ['OFF', 'GHOST', 'CLEAR'];
