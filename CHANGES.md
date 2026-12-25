@@ -1,6 +1,8 @@
 # H4ND · changes
 
 ## Unreleased
+
+## 2.2
 - **Finger counting learned from 6300 real hands:** half as many wrong counts. The thumb of an open hand is seen now (every tenth was missed), a hand seen from the back or turned to the side reads right far more often.
 - **Your other hand no longer takes over:** a hand resting on the mouse or the keys used to keep the tracker, and the raised one did nothing. Now the raised hand plays.
 - **The tracker goes along with your hand:** it looks where the hand is going, not where it was, so quick moves stay on your hand.
