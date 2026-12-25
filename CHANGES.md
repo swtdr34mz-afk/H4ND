@@ -1,6 +1,7 @@
 # H4ND · changes
 
 ## Unreleased
+- Fixed: closing a project, or taking H4ND LINK or H4ND FX off a track, could crash your DAW once in a while. Closing is safe now.
 
 ## 2.3
 - **TURN:** lean your hand to the left or right, like the needle of a meter, and it moves one more thing: filter, resonance, volume, reverb or pan in H4ND FX, any CC in H4ND LINK. In H4ND FX it goes on while a fist holds the sound: turn the fist and the frozen sound follows.
