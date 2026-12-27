@@ -11,7 +11,7 @@ everything turning to ice when you freeze it. Free, no account, the camera pictu
 **Open H4ND:** [swtdr34mz-afk.github.io/H4ND](https://swtdr34mz-afk.github.io/H4ND/) (Chrome or Edge) ·
 **H4ND FX and H4ND LINK for your DAW:** [Releases](https://github.com/swtdr34mz-afk/H4ND/releases/latest) ·
 **All plugins in one app:** [P0RT4L](https://swtdr34mz-afk.github.io/#p0rt4l) ·
-**Bugs & ideas:** [Discord](https://discord.gg/38wPnGZb7) · **Support:** [Ko-fi](https://ko-fi.com/swtdr34mz)
+**Bugs & ideas:** [Discord](https://discord.gg/QEp8KqBcdG) · **Support:** [Ko-fi](https://ko-fi.com/swtdr34mz)
 
 ![H4ND FX](docs/fx.jpg)
 
