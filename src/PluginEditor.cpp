@@ -125,7 +125,8 @@ void Bar::presetMenu()
     m.addItem(10002, "Open the presets folder");
     m.addItem(10003, "Read the presets folder again");
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(box(B_PRESET).toNearestInt())),
-                    [this](int r) {
+                    [this, here = juce::Component::SafePointer<juce::Component>(this)](int r) {
+                        if (r == 0 || here == nullptr) return;   /* (nothing chosen, or the window was closed under the open menu: this is gone) */
                         if (r == 10000)
                             saveDialog();
                         else if (r == 10001) {

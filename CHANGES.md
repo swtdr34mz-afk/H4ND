@@ -1,6 +1,7 @@
 # H4ND · changes
 
 ## Unreleased
+- Closing the plugin window while a menu is open no longer risks a crash <!-- no-announce -->
 
 ## 2.4
 - Fixed: closing a project, or taking H4ND LINK or H4ND FX off a track, could crash your DAW once in a while. Closing is safe now.
