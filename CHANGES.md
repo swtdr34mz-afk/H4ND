@@ -1,6 +1,8 @@
 # H4ND · changes
 
 ## Unreleased
+
+## 2.5
 - Closing the plugin window while a menu is open no longer risks a crash <!-- no-announce -->
 
 ## 2.4
